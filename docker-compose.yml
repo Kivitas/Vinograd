@@ -1,0 +1,23 @@
+# Local development services. Nothing here is deployed; no broker is faked.
+#
+# The simulator core needs no services. This file exists so the optional
+# PostgreSQL/Redis/Kafka adapters (not implemented in this slice) have a
+# documented target when they are added. Docker was unavailable during
+# development, so this file is unverified and no test depends on it.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: vinograd
+      POSTGRES_USER: vinograd
+      # Password must be supplied at run time; never commit a value.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the environment}
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+volumes:
+  pgdata:

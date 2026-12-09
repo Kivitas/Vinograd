@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "note": "Physical panel wiring for the bench simulator. Pin numbers are logical, not board GPIO assignments; a board support package maps them. Actions follow firmware-core/c-hal/include/buttons.h.",
+  "debounce_us": 30000,
+  "hold_us": 1500000,
+  "buttons": [
+    {
+      "action": 1,
+      "name": "ARM",
+      "pin": 10,
+      "mode": "momentary",
+      "confirm": "hold"
+    },
+    {
+      "action": 2,
+      "name": "DISARM",
+      "pin": 11,
+      "mode": "momentary",
+      "confirm": "press"
+    },
+    {
+      "action": 3,
+      "name": "ABORT",
+      "pin": 12,
+      "mode": "momentary",
+      "confirm": "press"
+    },
+    {
+      "action": 4,
+      "name": "MODE_NEXT",
+      "pin": 13,
+      "mode": "momentary",
+      "confirm": "press"
+    },
+    {
+      "action": 5,
+      "name": "DEPLOY",
+      "pin": 14,
+      "mode": "momentary",
+      "confirm": "hold"
+    },
+    {
+      "action": 6,
+      "name": "SELFTEST",
+      "pin": 15,
+      "mode": "momentary",
+      "confirm": "press"
+    }
+  ],
+  "nav": {
+    "note": "Menu navigation buttons for tools/panel_menu.py (sysfs GPIO numbers, active-low). Pass as --gpio up=,down=,select=,back=.",
+    "up": 5,
+    "down": 6,
+    "select": 13,
+    "back": 19
+  }
+}

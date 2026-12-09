@@ -1,0 +1,14 @@
+{
+  "backend": "null",
+  "serial_device": "/dev/ttyUSB0",
+  "baud": 115200,
+  "pwm_chip": 0,
+  "throttle_pin": 0,
+  "pitch_pin": 1,
+  "yaw_pin": 2,
+  "fin_pin": 3,
+  "parachute_pin": 4,
+  "igniter_pin": 27,
+  "arm_pin": 22,
+  "notes": "Board support package template. Direct Linux PWM/GPIO numbers are sysfs channel numbers on pwm_chip plus BCM GPIO numbers for igniter/arm. For serial nodes the pin fields are ignored; the node firmware owns its pins. Change backend to linux or serial and pass --hardware-config config/hardware.json. EXPERIMENTAL: see LICENSE NOTICE."
+}

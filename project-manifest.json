@@ -1,0 +1,53 @@
+{
+  "name": "vinograd-simulated-aerospace-telemetry-platform",
+  "version": "3.0.0",
+  "schema_version": "3.0",
+  "license": "LGPL-3.0-or-later",
+  "copyright": "Copyright (C) 2026 kivitas",
+  "mode": "ground-based simulation experiment; guidance and actuators are simulated and interlocked, never connected to a real vehicle",
+  "languages": {
+    "C": "firmware-core/c-hal (sensor HAL, power/thermal model, boot diagnostics, watchdog, CRC, actuator interlocks, panel buttons)",
+    "C++": "simulation/cpp-engine (SimClock, DigitalTwin, EventEngine, flight computer + plant, TSR1 recorder)",
+    "Rust": "firmware-core/rust-guard (telemetry+actuator validation, AES-256-CTR+HMAC envelopes, audit chain, frames, stress)",
+    "Python": "simulation/python-scenarios, tools, ai (scenarios, local OSM PBF ingest, SQLite, analytics, reports, vinograd CLI, device simulator)",
+    "Go": "host-services/go-orchestrator (health, aggregation, process supervision, device link client)",
+    "Java": "host-services/java-supervisory (independent report, RBAC, audit, flight-authority interlock)",
+    "TypeScript": "host-services/typescript-tooling (schema codegen, telemetry/actuator validators, acceptance gate)",
+    "SQL": "schemas/sql/sqlite_schema.sql (schema v3: telemetry, actuator_commands, device_events, events, audit)"
+  },
+  "single_source_of_truth": "schemas/*.fields.json -> codegen -> all languages",
+  "entry_points": {
+    "build": "make",
+    "test": "make test",
+    "acceptance": "make acceptance",
+    "benchmark": "make bench",
+    "console": "python3 tools/vinograd.py",
+    "run": "python3 tools/vinograd.py run --guidance --arm --duration 40"
+  },
+  "verification": {
+    "unit": [
+      "C HAL tests",
+      "17 Python tests",
+      "Rust #[test] suite (12 tests)"
+    ],
+    "self_tests": [
+      "sim-engine selftest (40 checks)",
+      "rust-guard selftest",
+      "java-selftest",
+      "go-orchestrator selfcheck"
+    ],
+    "integration": "tests/run_integration.sh",
+    "acceptance": "tests/run_acceptance.sh (11 tests)",
+    "schema": "tests/schema_contract.sh",
+    "dependencies": "tests/dependency_audit.sh"
+  },
+  "explicitly_not_included": [
+    "dashboard or graphical UI (command-line console only)",
+    "GPIO/PWM/SBUS output to real actuators",
+    "board support package for a specific motherboard (hal.h is the contract)",
+    "gRPC/MQTT/Kafka/Redis/TLS adapters (interfaces specified, not implemented)",
+    "trained ML models (backends detected and reported, baseline is deterministic)",
+    "verified container build (Docker unavailable in the authoring environment; files only)",
+    "flight certification evidence of any kind"
+  ]
+}

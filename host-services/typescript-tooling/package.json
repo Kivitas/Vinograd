@@ -1,0 +1,14 @@
+{
+  "name": "vinograd-ts-tooling",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Headless TypeScript telemetry checker (no UI, no dashboard)",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "node dist/validate.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.5.4"
+  }
+}

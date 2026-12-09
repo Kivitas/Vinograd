@@ -1,0 +1,7 @@
+build/
+node_modules/
+**/__pycache__/
+.git/
+storage/*.sqlite
+*.tse
+*.tsr

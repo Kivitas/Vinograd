@@ -1,0 +1,48 @@
+{
+  "schema_version": "4.0",
+  "model": {
+    "id": "baseline-rules-zscore",
+    "version": "2.0.0",
+    "kind": "deterministic heuristic",
+    "backends_available": {
+      "onnxruntime": false,
+      "pytorch": false,
+      "tensorflow": false
+    }
+  },
+  "rows": 600,
+  "state_counts": {
+    "NOMINAL": 600
+  },
+  "findings": [],
+  "finding_count": 0,
+  "fault_rows": 0,
+  "drift": {
+    "standardised_shift": {
+      "vibration_mm_s": 0.0264,
+      "temp_c": 0.0162,
+      "pressure_hpa": 0.0212,
+      "accel_x": 0.0705,
+      "accel_y": 0.1707,
+      "battery_pct": 3.4641,
+      "cpu_temp_c": 2.4302,
+      "ram_used_pct": 1.3339
+    },
+    "worst_channel": "battery_pct",
+    "worst_shift": 3.4641,
+    "status": "drift"
+  },
+  "maintenance": {
+    "degradation_score": 0.0486,
+    "battery_slope_pct_per_record": -4.9e-05,
+    "records_to_20pct_battery": 1645114,
+    "thermal_stress_fraction": 0.0,
+    "advice": "no action indicated",
+    "method": "linear battery trend + fault/vibration density (heuristic)"
+  },
+  "health": {
+    "degradation_score_heuristic": 0.0486,
+    "interpretation": "heuristic over fault/vibration/battery density; not a trained model",
+    "advice": "no action indicated"
+  }
+}

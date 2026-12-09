@@ -1,0 +1,10 @@
+[package]
+name = "rust-guard"
+version = "0.1.0"
+edition = "2021"
+description = "Memory-safe telemetry validator (std-only, no network dependencies)"
+license = "MIT"
+
+# Std-only by design: the reproducible build needs no crates.io access,
+# which matters for offline/custom-board build environments.
+[dependencies]

@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 1227 >>
+stream
+BT
+/F1 10 Tf
+12 TL
+40 780 Td
+(vinograd example \(simulation\)) Tj T*
+() Tj T*
+(metric                  min            max           mean) Tj T*
+(lat_deg                    37.7691        37.7749        37.7726) Tj T*
+(lon_deg                  -122.4194      -122.4145      -122.4159) Tj T*
+(altitude_m                 117.664       122.2747        120.032) Tj T*
+(temp_c                     18.7706        19.6455        19.2168) Tj T*
+(pressure_hpa              997.8525      1000.1536       998.9104) Tj T*
+(humidity_pct               43.0406        47.8968        45.0426) Tj T*
+(vibration_mm_s              1.2006         2.6338         1.5255) Tj T*
+(battery_pct                99.9708          100.0        99.9854) Tj T*
+(bus_voltage_v              27.7289          27.73        27.7294) Tj T*
+(cpu_temp_c                 24.8078         27.175        26.2146) Tj T*
+(ram_used_pct               18.2054        42.5832        37.8538) Tj T*
+(records                        600            600            600) Tj T*
+(fault_rows                       0              0              0) Tj T*
+() Tj T*
+(ANALYTICS) Tj T*
+(findings: 0) Tj T*
+(drift: drift) Tj T*
+(degradation: 0.0486) Tj T*
+(advice: no action indicated) Tj T*
+ET
+endstream
+endobj
+xref
+0 5
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000290 00000 n 
+trailer
+<< /Size 5 /Root 1 0 R >>
+startxref
+1569
+%%EOF

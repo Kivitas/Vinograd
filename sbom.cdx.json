@@ -1,0 +1,76 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "tinsel-alpha-simulated-telemetry-platform",
+      "version": "0.1.0"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "npm:@types/node@20.14.0",
+      "name": "@types/node",
+      "version": "20.14.0",
+      "purl": "pkg:npm/@types/node@20.14.0"
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:typescript@5.5.4",
+      "name": "typescript",
+      "version": "5.5.4",
+      "purl": "pkg:npm/typescript@5.5.4"
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:undici-types@5.26.5",
+      "name": "undici-types",
+      "version": "5.26.5",
+      "purl": "pkg:npm/undici-types@5.26.5"
+    },
+    {
+      "type": "application",
+      "bom-ref": "local:rust-guard",
+      "name": "rust-guard",
+      "version": "0.1.0",
+      "description": "Rust std-only crate; zero external dependencies (see Cargo.toml)"
+    },
+    {
+      "type": "application",
+      "bom-ref": "local:c-hal",
+      "name": "c-hal (simulated sensors)",
+      "version": "0.1.0",
+      "description": "C11, libc/libm only"
+    },
+    {
+      "type": "application",
+      "bom-ref": "local:sim-engine",
+      "name": "sim-engine (C++ twin)",
+      "version": "0.1.0",
+      "description": "C++17 stdlib/libm only"
+    },
+    {
+      "type": "application",
+      "bom-ref": "local:go-orchestrator",
+      "name": "go-orchestrator",
+      "version": "1.22+",
+      "description": "Go standard library only"
+    },
+    {
+      "type": "application",
+      "bom-ref": "local:java-supervisory",
+      "name": "java TelemetryMonitor",
+      "version": "17",
+      "description": "JDK standard library only"
+    },
+    {
+      "type": "application",
+      "bom-ref": "local:python-tools",
+      "name": "python scenario/ai/recorder tools",
+      "version": "3.10+",
+      "description": "Python standard library only (sqlite3, csv, json, statistics)"
+    }
+  ]
+}

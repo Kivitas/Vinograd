@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "description": "Actuator / guidance command record. Separate stream from telemetry: commands are what the flight computer REQUESTED, applied values are what the actuator model actually did. Safety interlocks are enforced below this contract.",
+  "fields": [
+    {"name": "timestamp_us", "type": "u64", "unit": "us"},
+    {"name": "seq", "type": "u64", "unit": "records"},
+    {"name": "flight_phase", "type": "u32", "unit": "enum", "min": 0, "max": 8, "note": "0 PAD 1 ARMED 2 ASCENT 3 GRAVITY_TURN 4 COAST 5 APOGEE 6 DESCENT 7 LANDED 8 ABORT"},
+    {"name": "guidance_mode", "type": "u32", "unit": "enum", "min": 0, "max": 4, "note": "0 OFF 1 MANUAL 2 ATTITUDE_HOLD 3 GRAVITY_TURN 4 ABORT"},
+    {"name": "armed", "type": "u32", "unit": "bool", "min": 0, "max": 1},
+    {"name": "abort", "type": "u32", "unit": "bool", "min": 0, "max": 1},
+    {"name": "throttle_pct", "type": "f64", "unit": "%", "min": 0, "max": 100},
+    {"name": "tvc_pitch_deg", "type": "f64", "unit": "deg", "min": -15, "max": 15},
+    {"name": "tvc_yaw_deg", "type": "f64", "unit": "deg", "min": -15, "max": 15},
+    {"name": "fin_roll_deg", "type": "f64", "unit": "deg", "min": -45, "max": 45},
+    {"name": "parachute_pct", "type": "f64", "unit": "%", "min": 0, "max": 100},
+    {"name": "commanded_accel_mps2", "type": "f64", "unit": "m/s^2", "min": -20, "max": 200},
+    {"name": "g_load", "type": "f64", "unit": "g", "min": 0, "max": 30}
+  ]
+}

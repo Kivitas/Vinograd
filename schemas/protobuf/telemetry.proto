@@ -1,0 +1,69 @@
+// Shared cross-language telemetry schema (canonical field definitions).
+// The first runnable slice transports CSV/JSONL for zero-dependency builds;
+// this .proto is the contract a gRPC/MQTT adapter must use unchanged.
+// Field numbers are permanent once published (schema versioning rule).
+syntax = "proto3";
+package vinograd.telemetry.v1;
+
+message GnssFix {
+  double latitude_deg = 1;
+  double longitude_deg = 2;
+  double altitude_m = 3;
+  double hdop = 4;
+  int32 satellites = 5;
+}
+
+message ImuSample {
+  double accel_mps2_x = 1;
+  double accel_mps2_y = 2;
+  double accel_mps2_z = 3;
+  double gyro_deg_s_x = 4;
+  double gyro_deg_s_y = 5;
+  double gyro_deg_s_z = 6;
+  double mag_x = 7;
+  double mag_y = 8;
+  double mag_z = 9;
+}
+
+message EnvironmentSample {
+  double temperature_c = 1;
+  double pressure_hpa = 2;
+  double humidity_pct = 3;
+  double vibration_mm_s = 4;
+}
+
+message RangeSensors {
+  double lidar_m = 1;       // 0 = no return
+  double sonar_m = 2;       // 0 = no return
+  double radar_m = 3;       // 0 = no return
+}
+
+message TelemetryRecord {
+  uint64 timestamp_us = 1;  // UTC epoch microseconds, validated monotonic
+  uint64 sequence = 2;
+  GnssFix gnss = 3;
+  ImuSample imu = 4;
+  EnvironmentSample environment = 5;
+  uint32 fault_flags = 6;   // HAL_FAULT_* bitmask, see hal.h
+  string schema_version = 7; // must equal "3.0"
+  RangeSensors range = 8;    // added in schema 3.0
+}
+
+// Actuator stream schema 1.0. Values are the APPLIED command after
+// interlock/slew handling, not the raw request.
+message ActuatorCommand {
+  uint64 timestamp_us = 1;
+  uint64 sequence = 2;
+  uint32 flight_phase = 3;   // guidance.hpp FlightPhase
+  uint32 guidance_mode = 4;  // guidance.hpp GuidanceMode
+  uint32 armed = 5;
+  uint32 abort = 6;
+  double throttle_pct = 7;
+  double tvc_pitch_deg = 8;
+  double tvc_yaw_deg = 9;
+  double fin_roll_deg = 10;
+  double parachute_pct = 11;
+  double commanded_accel_mps2 = 12;
+  double g_load = 13;
+  string schema_version = 14; // "1.0"
+}
