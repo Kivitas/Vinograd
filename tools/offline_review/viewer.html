@@ -1,0 +1,1009 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Vinograd / Offline review</title>
+<style>
+:root {
+  color-scheme: dark;
+  --background: #111718;
+  --panel: #1a2325;
+  --inset: #141d1f;
+  --border: #354447;
+  --ink: #f1f4ed;
+  --muted: #b0c1bf;
+  --mint: #a7e8be;
+  --gold: #f3cf86;
+  --track: #8dcdf0;
+  --radius: 14px;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--ink); line-height: 1.45; }
+main { max-width: 1460px; margin: auto; padding: clamp(16px, 3vw, 46px); }
+header { padding-bottom: 24px; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
+.brand, dt { text-transform: uppercase; letter-spacing: .11em; font-size: .72rem; font-weight: 700; color: var(--mint); }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(2.1rem, 4.8vw, 4.2rem); line-height: 1.08; letter-spacing: -.05em; margin: 5px 0 12px; overflow-wrap: anywhere; }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1rem; }
+small, .muted { color: var(--muted); font-size: .86rem; }
+.mono, output, td.num, input[type=number] { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: clamp(13px, 2vw, 22px); }
+.panel + .panel { margin-top: 18px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 18px; }
+.controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+section > .controls, .subsection { margin-top: 12px; }
+button, input, select { font: inherit; color: inherit; }
+button, input[type=number], select { background: var(--inset); border: 1px solid #53676b; border-radius: 7px; min-height: 38px; padding: 5px 9px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--mint); }
+button:disabled { opacity: .58; cursor: default; }
+.primary { background: var(--mint); color: #122019; border-color: var(--mint); font-weight: 750; min-width: 75px; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+input[type=number] { width: 7.5em; }
+input { accent-color: #92d9b0; }
+input[type=range] { width: 100%; height: 30px; margin: 0; cursor: pointer; }
+label { display: inline-flex; align-items: baseline; gap: 6px; }
+label:has(input[type=checkbox]) { align-items: center; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { padding: 0; font-weight: 700; }
+summary { cursor: pointer; font-weight: 650; }
+#notice { border-left: 3px solid var(--gold); padding-left: 12px; color: var(--gold); margin-top: 12px; }
+#notice ul { margin: 4px 0 0; padding-left: 19px; overflow-wrap: anywhere; }
+#readout { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#selected-time { font-size: 1.35rem; font-weight: 750; }
+#phase-strip { display: block; width: 100%; height: 23px; }
+#window-error { color: var(--gold); }
+#chart-list { margin-top: 12px; display: grid; gap: 10px; }
+.chart { background: var(--inset); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.chart-header { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.plot { width: 100%; height: 106px; display: block; margin: 4px 0; }
+.plot-meta { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+.map { width: 100%; height: clamp(220px, 29vw, 380px); display: block; border: 1px solid var(--border); border-radius: 8px; margin-top: 8px; cursor: grab; touch-action: none; }
+.map:active { cursor: grabbing; }
+.key { margin-top: 8px; display: flex; gap: 14px; flex-wrap: wrap; }
+.key b { padding-right: 4px; }
+.map-key-track { color: var(--track); }
+.map-key-event { color: var(--gold); }
+.map-key-cursor { color: var(--mint); }
+table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+caption { text-align: left; color: var(--muted); margin-bottom: 5px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+thead { position: sticky; top: 0; background: var(--panel); }
+td button { min-height: 30px; padding: 3px 7px; white-space: nowrap; }
+tbody tr[aria-selected=true], tbody tr[data-current] { background: #2c3f36; }
+.table-scroll { overflow: auto; max-height: 280px; margin-top: 6px; }
+dl { display: flex; flex-wrap: wrap; gap: 9px 24px; margin: 0; }
+dd { margin: 0; color: var(--muted); }
+#latest-status { margin-top: 8px; overflow-wrap: anywhere; }
+#export-options { overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+@media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="brand">Vinograd / Offline review</p>
+    <h1 id="review-title">Synthetic recording</h1>
+    <dl>
+      <div><dt>Bundle</dt><dd id="bundle-version"></dd></div>
+      <div><dt>Telemetry schema</dt><dd id="schema-version"></dd></div>
+      <div><dt>Coverage</dt><dd id="recording-info"></dd></div>
+    </dl>
+    <details id="notice" hidden>
+      <summary id="warning-summary">Import warnings</summary>
+      <ul id="warnings"></ul>
+    </details>
+  </header>
+
+  <section class="panel" aria-labelledby="timeline-heading">
+    <h2 id="timeline-heading">Recording timeline</h2>
+    <div id="readout">
+      <output id="selected-time">0 s</output>
+      <span id="sample-time" class="muted"></span>
+    </div>
+    <label for="timeline" class="muted">Elapsed time</label>
+    <canvas id="phase-strip" aria-hidden="true"></canvas>
+    <input type="range" id="timeline" min="0" max="0" step="any">
+    <div class="controls">
+      <button type="button" id="prev" aria-label="Previous recorded sample">Previous</button>
+      <button type="button" id="play" class="primary">Play</button>
+      <button type="button" id="next" aria-label="Next recorded sample">Next</button>
+      <label>Playback rate
+        <select id="rate"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </label>
+      <button type="button" id="zoom-event">Zoom to cursor</button>
+      <button type="button" id="reset">Reset view</button>
+    </div>
+    <form id="window" class="controls">
+      <label>From (s) <input type="number" step="any" id="start" required></label>
+      <label>To (s) <input type="number" step="any" id="end" required></label>
+      <button type="submit">Apply time window</button>
+      <span id="window-error" role="status"></span>
+    </form>
+    <p class="muted subsection">Gold marks are recorded events. Shaded bands indicate gaps between telemetry samples.</p>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section class="panel" aria-labelledby="traces-heading">
+        <h2 id="traces-heading">Recorded traces</h2>
+        <div class="controls">
+          <label>Vertical speed units
+            <select id="speed-unit"><option value="m/s">m/s</option><option value="km/h">km/h</option></select>
+          </label>
+        </div>
+        <details class="subsection">
+          <summary>Visible channels</summary>
+          <fieldset id="channel-picker" class="controls subsection"></fieldset>
+        </details>
+        <div id="chart-list"></div>
+        <p id="no-charts" class="subsection muted" hidden>Select a channel to display its recorded trace.</p>
+        <p id="unavailable-fields" class="subsection muted" hidden></p>
+        <p class="subsection muted">Wrapped angles break at their recorded boundary. Angular rates describe recorded motion in degrees per second.</p>
+      </section>
+      <section class="panel" aria-labelledby="sample-heading">
+        <h2 id="sample-heading">Nearest telemetry sample</h2>
+        <div class="table-scroll">
+          <table>
+            <caption id="table-time"></caption>
+            <thead><tr><th scope="col">Channel</th><th scope="col">Recorded field</th><th scope="col">Original value</th></tr></thead>
+            <tbody id="sample-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="panel" aria-labelledby="track-heading">
+        <h2 id="track-heading">Recorded track</h2>
+        <p id="no-track" class="muted subsection" hidden>Track unavailable. Use the timeline and telemetry table to inspect this recording.</p>
+        <div id="map-view" hidden>
+          <div class="controls subsection">
+            <button type="button" id="pan-left" aria-label="Pan west">←</button>
+            <button type="button" id="pan-right" aria-label="Pan east">→</button>
+            <button type="button" id="pan-up" aria-label="Pan north">↑</button>
+            <button type="button" id="pan-down" aria-label="Pan south">↓</button>
+            <button type="button" id="map-in" aria-label="Zoom map in">+</button>
+            <button type="button" id="map-out" aria-label="Zoom map out">−</button>
+            <button type="button" id="map-reset">Fit track</button>
+          </div>
+          <canvas id="map" class="map" role="img" aria-label="Recorded path on a local coordinate grid"></canvas>
+          <div class="key muted">
+            <label><input type="checkbox" id="show-track" checked><b class="map-key-track" aria-hidden="true">━</b>Track</label>
+            <label><input type="checkbox" id="show-events" checked><b class="map-key-event" aria-hidden="true">◇</b>Event markers</label>
+            <span><b class="map-key-cursor" aria-hidden="true">●</b>Cursor</span>
+          </div>
+          <p id="map-sample" class="muted subsection"></p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="events-heading">
+        <h2 id="events-heading">Recorded events</h2>
+        <p id="no-events" class="muted subsection" hidden>No recorded events are available for this run.</p>
+        <div id="event-list" class="table-scroll">
+          <table>
+            <caption id="event-caption"></caption>
+            <thead><tr><th scope="col">Elapsed</th><th scope="col">Event</th></tr></thead>
+            <tbody id="event-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="status-heading">
+        <h2 id="status-heading">Synthetic status messages</h2>
+        <p id="latest-status" class="muted"></p>
+        <div id="status-list" class="table-scroll" hidden>
+          <table>
+            <caption id="status-caption"></caption>
+            <thead><tr><th scope="col">Elapsed</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Note</th></tr></thead>
+            <tbody id="status-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="report-heading">
+        <h2 id="report-heading">Report settings</h2>
+        <p class="muted subsection">Use these options with the offline export command to reproduce the selected window and speed units.</p>
+        <p class="subsection"><code id="export-options"></code></p>
+      </section>
+    </div>
+  </div>
+</main>
+<script type="application/json" id="review-data">__VINOGRAD_DATA__</script>
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const recording = JSON.parse($("review-data").textContent);
+const times = recording.times;
+const last = times.length - 1;
+const events = recording.events;
+const statuses = recording.status ?? [];
+const colors = {
+  text: "#b0c1bf", grid: "#354447", data: "#a7e8be", event: "#f3cf86",
+  cursor: "#f4f7eb", track: "#8dcdf0", gap: "#5b4334", background: "#141d1f",
+};
+const numberFormats = new Map();
+function format(value, digits = 3) {
+  if (value == null) return "Unavailable";
+  if (!numberFormats.has(digits)) {
+    numberFormats.set(digits, new Intl.NumberFormat("en-US", { maximumFractionDigits: digits }));
+  }
+  return numberFormats.get(digits).format(value);
+}
+const elapsed = value => format(value, 6) + " s";
+const set = (id, value) => { $(id).textContent = value; };
+const element = (tag, text, css) => {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (css) node.className = css;
+  return node;
+};
+
+function lowerBound(items, target, timeOf = value => value) {
+  let start = 0;
+  let end = items.length;
+  while (start < end) {
+    const middle = Math.floor((start + end) / 2);
+    if (timeOf(items[middle]) < target) start = middle + 1;
+    else end = middle;
+  }
+  return start;
+}
+
+function upperBound(items, target, timeOf = value => value) {
+  let start = 0;
+  let end = items.length;
+  while (start < end) {
+    const middle = Math.floor((start + end) / 2);
+    if (timeOf(items[middle]) <= target) start = middle + 1;
+    else end = middle;
+  }
+  return start;
+}
+
+const eventTime = event => event.time;
+const allStart = times[0];
+const allEnd = times[last];
+const charts = [];
+const state = { cursor: times[0], start: allStart, end: allEnd, playing: false };
+let previousTick;
+let chartLayoutDirty = true;
+let selectedRow;
+let statusRow;
+let mapDrag;
+
+function canvasContext(canvas) {
+  const { width, height } = canvas.getBoundingClientRect();
+  const scale = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelWidth = Math.max(1, Math.round(width * scale));
+  const pixelHeight = Math.max(1, Math.round(height * scale));
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  const context = canvas.getContext("2d");
+  context.setTransform(scale, 0, 0, scale, 0, 0);
+  context.clearRect(0, 0, width, height);
+  context.font = "11px ui-monospace, monospace";
+  return { context, width, height };
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function closestIndex(target) {
+  const right = lowerBound(times, target);
+  if (right === 0) return 0;
+  if (right > last) return last;
+  return target - times[right - 1] <= times[right] - target ? right - 1 : right;
+}
+
+function inTelemetryGap(target) {
+  if (target < times[0] || target > times[last]) return true;
+  const following = lowerBound(times, target);
+  return times[following] !== target && Boolean(recording.gaps[following]);
+}
+
+function displayedValue(channel, value) {
+  if (value == null) return null;
+  return channel.key === "vertical_speed_mps" && $("speed-unit").value === "km/h" ? value * 3.6 : value;
+}
+
+function displayedUnit(channel) {
+  if (channel.key === "vertical_speed_mps") return $("speed-unit").value;
+  if (channel.key === "mach") return channel.unit || "ratio";
+  return channel.unit || "";
+}
+
+function displayMeasurement(channel, value) {
+  const unit = displayedUnit(channel);
+  return value == null ? "Unavailable" : format(value, 6) + (unit ? " " + unit : "");
+}
+
+function setSelection(start, end) {
+  state.start = start;
+  state.end = end;
+  state.cursor = clamp(state.cursor, start, end);
+  $("start").value = start;
+  $("end").value = end;
+  $("timeline").min = start;
+  $("timeline").max = end;
+  set("export-options", "--start " + start + " --end " + end + " --speed-unit " + $("speed-unit").value);
+  chartLayoutDirty = true;
+  refresh();
+}
+
+function setCursor(value, row) {
+  setPlaying(false);
+  if (value >= allStart && value <= allEnd && (value < state.start || value > state.end)) {
+    state.cursor = value;
+    setSelection(allStart, allEnd);
+  }
+  state.cursor = value;
+  selectedRow?.removeAttribute("data-current");
+  selectedRow?.querySelector("button").removeAttribute("aria-current");
+  selectedRow = row;
+  selectedRow?.setAttribute("data-current", "");
+  selectedRow?.querySelector("button").setAttribute("aria-current", "time");
+  refresh();
+}
+
+let frame = null;
+
+function tick(now) {
+  frame = null;
+  if (!state.playing) return;
+  const interval = previousTick == null ? 0 : (now - previousTick) / 1000;
+  previousTick = now;
+  state.cursor = Math.min(state.end, state.cursor + interval * Number($("rate").value));
+  if (state.cursor === state.end) setPlaying(false);
+  refresh();
+  if (state.playing) frame = requestAnimationFrame(tick);
+}
+
+function setPlaying(value) {
+  state.playing = value && state.end > state.start;
+  $("play").textContent = state.playing ? "Pause" : "Play";
+  previousTick = null;
+  if (frame !== null) {
+    cancelAnimationFrame(frame);
+    frame = null;
+  }
+  if (state.playing) {
+    if (state.cursor < state.start || state.cursor >= state.end) state.cursor = state.start;
+    selectedRow?.removeAttribute("data-current");
+    selectedRow?.querySelector("button").removeAttribute("aria-current");
+    selectedRow = undefined;
+    frame = requestAnimationFrame(tick);
+  }
+}
+
+function step(direction) {
+  const index = direction > 0 ? upperBound(times, state.cursor) : lowerBound(times, state.cursor) - 1;
+  if (index >= 0 && index <= last && times[index] >= state.start && times[index] <= state.end) setCursor(times[index]);
+}
+
+function addObservationRows(container, observations, status = false) {
+  const fragment = document.createDocumentFragment();
+  const entries = [];
+  for (const observation of observations) {
+    const row = element("tr");
+    const timeCell = element("td", null, "num");
+    const marker = element("button", elapsed(observation.time));
+    marker.type = "button";
+    const name = status ? observation.source + " " + observation.status : observation.label;
+    marker.setAttribute("aria-label", elapsed(observation.time) + ", " + name);
+    if (observation.timestamp_us != null) marker.title = "Timestamp " + observation.timestamp_us + " µs";
+    marker.addEventListener("click", () => setCursor(observation.time, row));
+    timeCell.append(marker);
+    row.append(timeCell);
+    const cells = status ? [observation.source, observation.status, observation.note || "—"] : [observation.label];
+    for (const value of cells) row.append(element("td", value));
+    fragment.append(row);
+    entries.push(row);
+  }
+  container.append(fragment);
+  return entries;
+}
+
+const defaultChannels = new Set([
+  "altitude_m", "vertical_speed_mps", "ground_speed_mps", "airspeed_mps", "mach",
+  "pitch_deg", "roll_deg", "yaw_deg", "heading_deg", "thrust_n", "mass_kg", "fuel_mass_kg",
+]);
+const useNamedDefaults = recording.channels.some(channel => defaultChannels.has(channel.key));
+
+for (const channel of recording.channels) {
+  const label = element("label");
+  const option = element("input");
+  option.type = "checkbox";
+  option.defaultChecked = !useNamedDefaults || defaultChannels.has(channel.key);
+  const channelLabel = channel.key === "mach" ? "Mach" : channel.label;
+  label.append(option, document.createTextNode(channelLabel));
+  $("channel-picker").append(label);
+  const card = element("article", null, "chart");
+  const heading = element("div", null, "chart-header");
+  const title = element("h3", channelLabel);
+  const selected = element("output", null, "mono");
+  selected.setAttribute("aria-label", channelLabel + " at nearest sample");
+  selected.setAttribute("aria-live", "off");
+  heading.append(title, selected);
+  const canvas = element("canvas", null, "plot");
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", channelLabel + " time plot. Recorded values are listed in the sample table.");
+  canvas.addEventListener("click", event => {
+    const { left, width } = canvas.getBoundingClientRect();
+    const ratio = clamp((event.clientX - left - 53) / Math.max(1, width - 66), 0, 1);
+    setCursor(state.start + ratio * (state.end - state.start));
+  });
+  const meta = element("p", null, "plot-meta");
+  const row = element("tr");
+  const readout = element("td", null, "num");
+  const nameCell = element("th", channelLabel);
+  nameCell.scope = "row";
+  row.append(nameCell, element("td", channel.key, "num"), readout);
+  $("sample-rows").append(row);
+  card.append(heading, canvas, meta);
+  $("chart-list").append(card);
+  const chart = { channel, option, card, canvas, selected, meta, readout, base: null };
+  charts.push(chart);
+  option.addEventListener("change", () => {
+    chartLayoutDirty = true;
+    refresh();
+  });
+}
+
+function updateSummary(chart, from, to) {
+  const { channel } = chart;
+  let lowest = Infinity;
+  let highest = -Infinity;
+  let minimumAt;
+  let maximumAt;
+  let valid = 0;
+  for (let index = from; index < to; index++) {
+    const value = displayedValue(channel, channel.samples[index]);
+    if (value === null) continue;
+    if (value < lowest) {
+      lowest = value;
+      minimumAt = times[index];
+    }
+    if (value > highest) {
+      highest = value;
+      maximumAt = times[index];
+    }
+    valid++;
+  }
+  const limits = valid > 0
+    ? " · Low " + displayMeasurement(channel, lowest) + " at " + elapsed(minimumAt)
+      + " · High " + displayMeasurement(channel, highest) + " at " + elapsed(maximumAt)
+    : " · Unavailable in this window";
+  chart.meta.textContent = channel.key + " · " + valid + " valid · " + (to - from - valid) + " missing" + limits;
+  if (valid === 0) return [0, 1];
+  if (channel.key === "vertical_speed_mps") {
+    lowest = Math.min(lowest, 0);
+    highest = Math.max(highest, 0);
+  }
+  if (lowest === highest) {
+    const margin = Math.max(1e-4, Math.abs(lowest) * .1);
+    return [lowest - margin, highest + margin];
+  }
+  return [lowest, highest];
+}
+
+const wrappedChannels = new Set(["heading_deg", "yaw_deg", "roll_deg"]);
+
+function tracePath(context, channel, x, y, from, to) {
+  // Keep the first, minimum, maximum, and last plotted samples in each pixel column.
+  const wrapped = wrappedChannels.has(channel.key);
+  let connected = false;
+  let projected = null;
+  let bucket;
+  let previous;
+
+  function commitBucket() {
+    if (!bucket) return;
+    const points = [...new Set([bucket.first, bucket.min, bucket.max, bucket.last])].sort((a, b) => a.index - b.index);
+    for (const point of points) {
+      if (connected) context.lineTo(point.x, point.y);
+      else context.moveTo(point.x, point.y);
+      connected = true;
+    }
+    // A single isolated sample otherwise generates no visible path.
+    if (points.length === 1) {
+      const point = points[0];
+      context.lineTo(point.x + .5, point.y);
+    }
+    bucket = null;
+  }
+
+  context.beginPath();
+  for (let index = from; index < to; index++) {
+    const value = displayedValue(channel, channel.samples[index]);
+    if (recording.gaps[index] || value === null || (wrapped && previous != null && Math.abs(previous - value) > 180)) {
+      commitBucket();
+      connected = false;
+      projected = null;
+    }
+    previous = value;
+    if (value === null) continue;
+    const point = { index, x: x(times[index]), y: y(value) };
+    const column = Math.round(point.x);
+    if (column !== projected) {
+      commitBucket();
+      projected = column;
+    }
+    if (bucket) {
+      if (point.y < bucket.min.y) bucket.min = point;
+      if (point.y > bucket.max.y) bucket.max = point;
+      bucket.last = point;
+    } else {
+      bucket = { first: point, min: point, max: point, last: point };
+    }
+  }
+  commitBucket();
+  context.strokeStyle = colors.data;
+  context.lineWidth = 1.6;
+  context.lineCap = "round";
+  context.stroke();
+  context.lineWidth = 1;
+}
+
+function buildChart(chart, from, to) {
+  const { width, height } = chart.canvas.getBoundingClientRect();
+  const base = chart.base ?? document.createElement("canvas");
+  base.width = Math.max(1, Math.round(width));
+  base.height = Math.max(1, Math.round(height));
+  chart.base = base;
+  const context = base.getContext("2d");
+  context.font = "11px ui-monospace, monospace";
+  const left = 53;
+  const top = 10;
+  const bottom = height - 19;
+  const right = width - 13;
+  const length = state.end - state.start;
+  const x = time => length ? left + (time - state.start) / length * (right - left) : (left + right) / 2;
+  chart.x = x;
+  const [lowest, highest] = updateSummary(chart, from, to);
+  const y = value => bottom - (value - lowest) / (highest - lowest) * (bottom - top);
+  const yTicks = [lowest, highest];
+  if (chart.channel.key === "vertical_speed_mps" && lowest < 0 && highest > 0) yTicks.push(0);
+  context.lineWidth = 1;
+  for (const tick of yTicks) {
+    const position = y(tick);
+    context.strokeStyle = colors.grid;
+    context.beginPath();
+    context.moveTo(left, position);
+    context.lineTo(right, position);
+    context.stroke();
+    context.fillStyle = colors.text;
+    context.textAlign = "right";
+    context.fillText(format(tick, 2), left - 5, position + 4, left - 7);
+  }
+  context.fillStyle = colors.text;
+  context.textAlign = "left";
+  context.fillText(elapsed(state.start), left, height - 3, (right - left) / 2);
+  context.textAlign = "right";
+  if (length) context.fillText(elapsed(state.end), right, height - 3, (right - left) / 2);
+  for (let index = Math.max(from, 1); index <= Math.min(to, last); index++) {
+    if (recording.gaps[index]) {
+      const begin = Math.max(left, x(times[index - 1]));
+      const end = Math.min(right, x(times[index]));
+      context.fillStyle = colors.gap;
+      if (end > begin) context.fillRect(begin, top, end - begin, bottom - top);
+    }
+  }
+  tracePath(context, chart.channel, x, y, from, to);
+  chart.y = y;
+}
+
+function drawCharts(index) {
+  const from = lowerBound(times, state.start);
+  const to = upperBound(times, state.end);
+  let count = 0;
+  for (const chart of charts) {
+    const { canvas, channel, card, option, selected, readout } = chart;
+    const visible = option.checked;
+    card.hidden = !visible;
+    const value = channel.samples[index];
+    if (chart.sampleIndex !== index) {
+      readout.textContent = value == null ? "Unavailable" : String(value) + (channel.unit ? " " + channel.unit : "");
+      chart.sampleIndex = index;
+    }
+    if (!visible) continue;
+    count++;
+    if (chartLayoutDirty || !chart.base) buildChart(chart, from, to);
+    const measurement = displayMeasurement(channel, displayedValue(channel, value));
+    if (selected.textContent !== measurement) selected.textContent = measurement;
+    const { context, width, height } = canvasContext(canvas);
+    context.drawImage(chart.base, 0, 0, width, height);
+    if (state.cursor < state.start || state.cursor > state.end) continue;
+    const cursor = chart.x(state.cursor);
+    context.beginPath();
+    context.strokeStyle = colors.cursor;
+    context.moveTo(cursor, 7);
+    context.lineTo(cursor, height - 19);
+    context.stroke();
+    if (times[index] === state.cursor && value !== null) {
+      context.beginPath();
+      context.fillStyle = colors.data;
+      context.arc(cursor, chart.y(displayedValue(channel, value)), 3, 0, 2 * Math.PI);
+      context.fill();
+    }
+  }
+  $("no-charts").hidden = count > 0;
+  chartLayoutDirty = false;
+}
+
+function drawPhaseStrip() {
+  const { context, width, height } = canvasContext($("phase-strip"));
+  const length = state.end - state.start;
+  const x = time => length ? clamp((time - state.start) / length, 0, 1) * width : width / 2;
+  const from = lowerBound(times, state.start);
+  const to = upperBound(times, state.end);
+  context.fillStyle = colors.gap;
+  for (let index = Math.max(from, 1); index <= Math.min(to, last); index++) {
+    if (recording.gaps[index]) context.fillRect(x(times[index - 1]), 7, x(times[index]) - x(times[index - 1]), height - 7);
+  }
+  context.fillStyle = colors.event;
+  for (let index = lowerBound(events, state.start, eventTime); index < events.length && events[index].time <= state.end; index++) {
+    context.fillRect(Math.min(width - 2, x(events[index].time)), 3, 2, height - 6);
+  }
+}
+
+function longitudeNear(value, reference) {
+  return value + 360 * Math.round((reference - value) / 360);
+}
+
+const trackSegments = [];
+let relativeLongitude;
+let south = Infinity;
+let north = -Infinity;
+let west = Infinity;
+let east = -Infinity;
+for (const layer of recording.track ?? []) {
+  for (const points of layer.segments) {
+    if (!points.length) continue;
+    const segment = [];
+    for (const point of points) {
+      const longitude = longitudeNear(point.lon, relativeLongitude ?? point.lon);
+      relativeLongitude = longitude;
+      west = Math.min(longitude, west);
+      east = Math.max(longitude, east);
+      south = Math.min(point.lat, south);
+      north = Math.max(point.lat, north);
+      segment.push({ ...point, longitude });
+    }
+    trackSegments.push(segment);
+  }
+}
+const hasTrack = trackSegments.length > 0;
+const trackLatitude = hasTrack ? (south + north) / 2 : 0;
+const trackLongitude = hasTrack ? (west + east) / 2 : 0;
+const longitudeScale = Math.max(.01, Math.cos(trackLatitude * Math.PI / 180));
+const mapState = { lat: trackLatitude, lon: trackLongitude, zoom: 1 };
+const mapCanvas = $("map");
+const mapBase = document.createElement("canvas");
+let mapLayoutDirty = true;
+let mapTransform;
+
+function findTrackPoint(time) {
+  let closest;
+  for (const points of trackSegments) {
+    if (time < points[0].time || time > points.at(-1).time) continue;
+    const index = lowerBound(points, time, eventTime);
+    let candidate = points[index];
+    if (index > 0 && time - points[index - 1].time <= candidate.time - time) candidate = points[index - 1];
+    if (!closest || Math.abs(candidate.time - time) < Math.abs(closest.time - time)) closest = candidate;
+  }
+  return closest;
+}
+
+const mapEvents = events.map(event => {
+  const point = findTrackPoint(event.time);
+  return point?.time === event.time ? point : null;
+});
+
+function dot(context, x, y, size, fill) {
+  context.beginPath();
+  context.arc(x, y, size, 0, 2 * Math.PI);
+  context.fillStyle = fill;
+  context.fill();
+}
+
+function resetMap() {
+  mapState.lat = trackLatitude;
+  mapState.lon = trackLongitude;
+  mapState.zoom = 1;
+  mapLayoutDirty = true;
+}
+
+function plotMap(width, height) {
+  mapBase.width = Math.max(1, Math.round(width));
+  mapBase.height = Math.max(1, Math.round(height));
+  const context = mapBase.getContext("2d");
+  context.font = "11px ui-monospace, monospace";
+  context.fillStyle = colors.background;
+  context.fillRect(0, 0, width, height);
+  const horizontal = Math.max(.0002, (east - west) * longitudeScale);
+  const vertical = Math.max(.0002, north - south);
+  const scale = Math.min(
+    Math.max(1, width - 65) / horizontal,
+    Math.max(1, height - 60) / vertical,
+  ) * mapState.zoom;
+  const x = longitude => width / 2 + (longitude - mapState.lon) * scale * longitudeScale;
+  const y = latitude => height / 2 - (latitude - mapState.lat) * scale;
+  mapTransform = { x, y, scale };
+  context.fillStyle = colors.text;
+  context.strokeStyle = colors.grid;
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let column = 1; column < 6; column++) {
+    const px = width * column / 6;
+    context.moveTo(px, 0);
+    context.lineTo(px, height);
+    const label = longitudeNear(mapState.lon + (px - width / 2) / (scale * longitudeScale), 0);
+    context.fillText(format(label, 5) + "°", px + 3, 13, Math.max(12, width / 6 - 5));
+  }
+  for (let row = 1; row < 5; row++) {
+    const px = height * row / 5;
+    context.moveTo(0, px);
+    context.lineTo(width, px);
+    context.fillText(format(mapState.lat - (px - height / 2) / scale, 5) + "°", 4, px - 4);
+  }
+  context.stroke();
+
+  if ($("show-track").checked) {
+    context.strokeStyle = colors.track;
+    context.lineWidth = 2;
+    for (const segment of trackSegments) {
+      let previousX;
+      let previousY;
+      context.beginPath();
+      for (const [index, point] of segment.entries()) {
+        const px = x(point.longitude);
+        const py = y(point.lat);
+        if (index === 0) context.moveTo(px, py);
+        else if (index === segment.length - 1 || Math.abs(px - previousX) + Math.abs(py - previousY) >= .8) context.lineTo(px, py);
+        else continue;
+        previousX = px;
+        previousY = py;
+      }
+      context.stroke();
+      if (segment.length === 1) dot(context, previousX, previousY, 2, colors.track);
+    }
+    const first = trackSegments[0][0];
+    const final = trackSegments.at(-1).at(-1);
+    for (const [point, label, offset] of [[first, "Start", -7], [final, "End", 14]]) {
+      const px = x(point.longitude);
+      const py = y(point.lat);
+      dot(context, px, py, 3, colors.track);
+      context.fillStyle = colors.track;
+      context.fillText(label, px + 6, py + offset);
+    }
+  }
+  if ($("show-events").checked) {
+    for (const point of mapEvents) {
+      if (!point) continue;
+      const px = x(point.longitude);
+      const py = y(point.lat);
+      context.fillStyle = colors.event;
+      context.beginPath();
+      context.moveTo(px, py - 5);
+      context.lineTo(px + 5, py);
+      context.lineTo(px, py + 5);
+      context.lineTo(px - 5, py);
+      context.fill();
+    }
+  }
+
+  const wantedKilometers = 70 / scale * 111.2;
+  const magnitude = 10 ** Math.floor(Math.log10(wantedKilometers));
+  const steps = wantedKilometers / magnitude;
+  const kilometers = (steps >= 5 ? 5 : steps >= 2 ? 2 : 1) * magnitude;
+  const length = kilometers / 111.2 * scale;
+  context.strokeStyle = colors.text;
+  context.fillStyle = colors.text;
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(10, height - 10);
+  context.lineTo(10 + length, height - 10);
+  context.stroke();
+  const lengthLabel = kilometers < 1 ? format(kilometers * 1000, 3) + " m" : format(kilometers, 3) + " km";
+  context.fillText("~" + lengthLabel, 10, height - 16);
+  mapLayoutDirty = false;
+}
+
+function drawMap() {
+  if (!hasTrack) return;
+  const { context, width, height } = canvasContext(mapCanvas);
+  if (mapLayoutDirty || !mapTransform) plotMap(width, height);
+  context.drawImage(mapBase, 0, 0, width, height);
+  const point = findTrackPoint(state.cursor);
+  if (point) {
+    const px = mapTransform.x(point.longitude);
+    const py = mapTransform.y(point.lat);
+    dot(context, px, py, 7, colors.background);
+    dot(context, px, py, 4, colors.data);
+  }
+  const position = point
+    ? elapsed(point.time) + " · " + format(point.lat, 6) + "° lat, " + format(point.lon, 6) + "° lon"
+      + " · Altitude " + (point.alt == null ? "unavailable" : format(point.alt, 2) + " m (reference unspecified)")
+    : "No track point is available in this interval.";
+  const attribution = recording.track_attribution ? " · " + recording.track_attribution : "";
+  set("map-sample", position + attribution);
+}
+
+function refresh() {
+  const index = closestIndex(state.cursor);
+  const time = times[index];
+  const delta = time - state.cursor;
+  const origin = recording.timestamps_us?.[index];
+  const sequence = recording.sequences?.[index];
+  const gap = inTelemetryGap(state.cursor);
+  const timeLabel = delta ? "Nearest sample " + elapsed(time) + " (offset " + elapsed(delta) + ")" : "Recorded sample";
+  const outside = state.cursor < state.start || state.cursor > state.end;
+  const sampleLabel = timeLabel + (sequence == null ? "" : " · Sequence " + sequence)
+    + (outside ? " · Cursor outside report window" : "") + (gap ? " · Telemetry gap" : "");
+  $("timeline").value = state.cursor;
+  $("timeline").setAttribute("aria-valuetext", elapsed(clamp(state.cursor, state.start, state.end)));
+  set("selected-time", elapsed(state.cursor));
+  set("sample-time", sampleLabel);
+  set("table-time", sampleLabel + (origin == null ? "" : " · Timestamp " + origin + " µs"));
+  const previous = lowerBound(times, state.cursor) - 1;
+  const next = upperBound(times, state.cursor);
+  $("prev").disabled = previous < 0 || times[previous] < state.start;
+  $("next").disabled = next > last || times[next] > state.end;
+
+  statusRow?.removeAttribute("data-current");
+  const statusIndex = upperBound(statuses, state.cursor, eventTime) - 1;
+  const observation = statuses[statusIndex];
+  statusRow = statusRows[statusIndex];
+  statusRow?.setAttribute("data-current", "");
+  if (!observation) {
+    set("latest-status", recording.status == null ? "No synthetic status fixture is available." :
+      "No status observation has been recorded at this point.");
+  } else {
+    set("latest-status", observation.source + " · " + observation.status + " at " + elapsed(observation.time)
+      + " · " + elapsed(state.cursor - observation.time) + " earlier");
+  }
+  if (chartLayoutDirty) drawPhaseStrip();
+  drawCharts(index);
+  drawMap();
+}
+
+function pan(dx, dy) {
+  if (!mapTransform) return;
+  mapState.lon += dx / (mapTransform.scale * longitudeScale);
+  mapState.lat = clamp(mapState.lat + dy / mapTransform.scale, -90, 90);
+  mapLayoutDirty = true;
+  drawMap();
+}
+
+function scaleMap(factor) {
+  mapState.zoom = clamp(mapState.zoom * factor, .2, 64);
+  mapLayoutDirty = true;
+  drawMap();
+}
+
+for (const [id, dx, dy] of [["pan-left", -44, 0], ["pan-right", 44, 0], ["pan-up", 0, 44], ["pan-down", 0, -44]]) {
+  $(id).addEventListener("click", () => pan(dx, dy));
+}
+$("map-in").addEventListener("click", () => scaleMap(1.4));
+$("map-out").addEventListener("click", () => scaleMap(1 / 1.4));
+$("map-reset").addEventListener("click", () => {
+  resetMap();
+  drawMap();
+});
+for (const id of ["show-track", "show-events"]) {
+  $(id).addEventListener("change", () => {
+    mapLayoutDirty = true;
+    drawMap();
+  });
+}
+mapCanvas.addEventListener("pointerdown", event => {
+  if (event.button !== 0) return;
+  mapCanvas.setPointerCapture(event.pointerId);
+  mapDrag = { x: event.clientX, y: event.clientY };
+});
+mapCanvas.addEventListener("pointermove", event => {
+  if (!mapDrag) return;
+  pan(mapDrag.x - event.clientX, event.clientY - mapDrag.y);
+  mapDrag = { x: event.clientX, y: event.clientY };
+});
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  mapCanvas.addEventListener(type, () => { mapDrag = null; });
+}
+
+const gapCount = recording.gaps.filter(Boolean).length;
+set("review-title", recording.title);
+document.title = recording.title + " / Vinograd";
+set("bundle-version", recording.bundle_version ?? "Legacy CSV");
+set("schema-version", recording.telemetry_schema ?? "Unspecified");
+set("recording-info", times.length + " samples · " + elapsed(times[last] - times[0]) + " · " + gapCount
+  + (gapCount === 1 ? " marked gap" : " marked gaps"));
+$("notice").hidden = recording.warnings.length === 0;
+set("warning-summary", "Import warnings (" + recording.warnings.length + ")");
+for (const warning of recording.warnings) $("warnings").append(element("li", warning));
+if (recording.provenance) {
+  const provenance = element("p", recording.provenance, "muted subsection");
+  document.querySelector("header").append(provenance);
+}
+if (recording.artifacts) {
+  const metadata = document.querySelector("header dl");
+  for (const [artifact, status] of Object.entries(recording.artifacts)) {
+    const field = element("div");
+    field.append(element("dt", artifact + " artifact"), element("dd", status));
+    metadata.append(field);
+  }
+}
+const unavailable = [
+  ["ground_speed_mps", "ground speed"], ["airspeed_mps", "airspeed"], ["fuel_mass_kg", "fuel quantity"],
+].filter(([key]) => !recording.channels.some(channel => channel.key === key && channel.samples.some(value => value != null)));
+if (unavailable.length) {
+  set("unavailable-fields", "Unavailable in this recording: " + unavailable.map(([, label]) => label).join(", ") + ".");
+  $("unavailable-fields").hidden = false;
+}
+
+addObservationRows($("event-rows"), events);
+$("event-list").hidden = events.length === 0;
+$("no-events").hidden = events.length > 0;
+set("event-caption", events.length + (events.length === 1 ? " recorded event" : " recorded events"));
+const statusRows = addObservationRows($("status-rows"), statuses, true);
+$("status-list").hidden = statuses.length === 0;
+set("status-caption", statuses.length + (statuses.length === 1 ? " valid synthetic observation" : " valid synthetic observations"));
+$("no-track").hidden = hasTrack;
+$("map-view").hidden = !hasTrack;
+$("timeline").addEventListener("input", event => setCursor(Number(event.target.value)));
+$("prev").addEventListener("click", () => step(-1));
+$("next").addEventListener("click", () => step(1));
+$("play").addEventListener("click", () => setPlaying(!state.playing));
+$("play").disabled = allStart === allEnd;
+$("speed-unit").addEventListener("change", () => setSelection(state.start, state.end));
+$("zoom-event").addEventListener("click", () => {
+  const span = (allEnd - allStart) / 10;
+  const center = clamp(state.cursor, allStart, allEnd);
+  setSelection(Math.max(allStart, center - span), Math.min(allEnd, center + span));
+});
+$("window").addEventListener("submit", event => {
+  event.preventDefault();
+  const start = $("start").valueAsNumber;
+  const end = $("end").valueAsNumber;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start < allStart || end > allEnd) {
+    set("window-error", "Choose an ordered window within " + elapsed(allStart) + " and " + elapsed(allEnd) + ".");
+    return;
+  }
+  set("window-error", "");
+  setPlaying(false);
+  setSelection(start, end);
+});
+$("reset").addEventListener("click", () => {
+  setPlaying(false);
+  $("rate").value = "1";
+  $("speed-unit").value = "m/s";
+  $("show-track").checked = true;
+  $("show-events").checked = true;
+  for (const chart of charts) chart.option.checked = chart.option.defaultChecked;
+  set("window-error", "");
+  resetMap();
+  setCursor(times[0]);
+  setSelection(allStart, allEnd);
+});
+const observer = new ResizeObserver(() => {
+  chartLayoutDirty = true;
+  mapLayoutDirty = true;
+  refresh();
+});
+observer.observe($("phase-strip"));
+if (hasTrack) observer.observe(mapCanvas);
+setSelection(allStart, allEnd);
+performance.mark("offline-first-plot");
+</script>
+</body>
+</html>

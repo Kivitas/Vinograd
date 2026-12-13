@@ -1,0 +1,60 @@
+name: Offline review
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Verify offline review
+        run: make offline-test
+
+      - name: Stage the offline package
+        run: |
+          package="$RUNNER_TEMP/vinograd-offline"
+          mkdir -p "$package/tools" "$package/examples" "$package/schemas"
+          cp Makefile "$package/"
+          cp tools/vinograd_offline.py tools/report.py "$package/tools/"
+          cp -R tools/offline_review "$package/tools/"
+          cp -R examples/offline "$package/examples/"
+          cp schemas/telemetry.fields.json "$package/schemas/"
+
+      - name: Build the packaged demo without network or device nodes
+        run: |
+          sudo unshare --net --mount --propagation private bash -euc '
+            mount -t tmpfs -o nodev,nosuid,noexec,mode=0555 none /dev
+            cd "$3"
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups \
+              env "PATH=$4" "LD_LIBRARY_PATH=$5" make offline-demo
+          ' _ "$(id -u)" "$(id -g)" "$RUNNER_TEMP/vinograd-offline" "$PATH" "${LD_LIBRARY_PATH:-}"
+
+      - name: Collect demo artifacts
+        run: |
+          demo="$RUNNER_TEMP/vinograd-offline/build/offline-demo"
+          mkdir -p build/offline-artifacts
+          for path in review.html report/report.csv report/report.md report/report.pdf; do
+            test -s "$demo/$path"
+            cp "$demo/$path" build/offline-artifacts/
+          done
+
+      - name: Measure the offline baseline
+        run: |
+          make offline-bench
+          cp build/offline-benchmark.json build/offline-artifacts/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-demo
+          path: build/offline-artifacts/
+          if-no-files-found: error

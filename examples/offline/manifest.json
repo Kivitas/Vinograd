@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "telemetry_schema": "4.0",
+  "time_reference": "utc_epoch_us",
+  "title": "Fictional telemetry review",
+  "provenance": "Hand-authored synthetic values for testing the viewer",
+  "telemetry": "telemetry.csv",
+  "events": "events.json",
+  "status": "status.json",
+  "track": "track.geojson",
+  "track_attribution": "Fictional track drawn on a coordinate grid. No external map data."
+}

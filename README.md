@@ -3,6 +3,29 @@
 **A ground-based simulation of a missile**, built to test guidance, telemetry, mapping, and hardware links.
 Copyright (C) 2026 kivitas. Licensed under **LGPL-3.0-or-later** (see [LICENSE](LICENSE)).
 
+## Quick start · Offline log review
+
+The offline reviewer needs Python 3.10+ and a browser. From a fresh checkout, run:
+
+```bash
+python3 tools/vinograd_offline.py view examples/offline --output build/offline-demo/review.html
+```
+
+Open `build/offline-demo/review.html` directly in your browser. The page includes the synthetic timeline, recorded channels, mock subsystem status, and fictional track. It runs from local files without a server, map tiles, or device access.
+
+```bash
+python3 tools/vinograd_offline.py export examples/offline --output build/offline-demo/report
+python3 tools/vinograd_offline.py export examples/offline --output build/offline-demo/selection --start 0.5 --end 3.5 --speed-unit km/h
+```
+
+Exports contain CSV, Markdown, and PDF reports. Choose a new output directory name or reuse a previous Vinograd export. The export path is a symbolic link to a completed generation, so a failed rerun preserves the last successful report. Selection times are elapsed seconds from the first telemetry sample.
+
+To review a supported telemetry-only CSV, pass the file in place of `examples/offline`. To keep a completed local copy in SQLite, use `python3 tools/vinograd_offline.py import examples/offline --database build/offline-demo/runs.sqlite`.
+
+Run `make offline-demo` to build the HTML and reports together, `make offline-test` for the Python checks, or `make offline-bench` for a synthetic performance baseline. See [the sample bundle](examples/offline) and [the improvement plan](plan.md).
+
+To include browser time to the first chart draw, use a Python environment with Playwright and supply a local Chromium executable with `python3 tools/vinograd_offline_benchmark.py --browser chromium --output build/offline-benchmark.json`.
+
 > ## ⚠ EXPERIMENT — NOT FLIGHT SOFTWARE
 >
 > This project is a **simulation of a missile**. It is not
@@ -29,7 +52,7 @@ Copyright (C) 2026 kivitas. Licensed under **LGPL-3.0-or-later** (see [LICENSE](
 
 ---
 
-## Quick start
+## Full project build
 
 Prerequisites: `make`, `gcc`/`g++`, Rust, Go 1.22+, JDK 17, Node 20+/npm, Python 3.10+.
 

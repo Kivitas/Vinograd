@@ -1,5 +1,8 @@
 # Root build orchestration.
 #   make            generate schema bindings, build every language
+#   make offline-demo  build the standalone review page and sample reports
+#   make offline-test  run the standalone Python review tests
+#   make offline-bench measure offline import, page generation, and export
 #   make test       unit tests + cross-language integration + schema check
 #   make acceptance full acceptance suite (11 tests incl. stress/restart)
 #   make bench      throughput benchmark (records/sec, measured)
@@ -25,7 +28,7 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench
 all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/test_linux_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
@@ -128,6 +131,16 @@ acceptance: all schema-check
 
 bench: all
 	python3 tools/benchmark.py --records 100000 --output build/benchmark.json
+
+offline-demo:
+	python3 tools/vinograd_offline.py view examples/offline --output build/offline-demo/review.html
+	python3 tools/vinograd_offline.py export examples/offline --output build/offline-demo/report
+
+offline-test:
+	python3 -m unittest discover -s tests -p 'test_offline*.py' -v
+
+offline-bench:
+	python3 tools/vinograd_offline_benchmark.py --output build/offline-benchmark.json
 
 sbom:
 	python3 tools/generate_sbom.py

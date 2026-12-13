@@ -95,6 +95,11 @@ def write_pdf_report(table: list[dict], analysis: dict | None, path: str,
                   f"drift: {analysis.get('drift', {}).get('status', 'n/a')}",
                   f"degradation: {analysis.get('maintenance', {}).get('degradation_score', 'n/a')}",
                   f"advice: {analysis.get('maintenance', {}).get('advice', 'n/a')}"]
+    write_pdf_lines(lines, path)
+
+
+def write_pdf_lines(lines: list[str], path) -> None:
+    """Write paginated text to PDF and verify its cross-reference table."""
     # Split into pages of 48 lines; text content uses BT/ET with TL/Td.
     pages = [lines[i:i + 48] for i in range(0, len(lines), 48)] or [["(empty)"]]
 
