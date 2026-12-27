@@ -431,7 +431,7 @@ for command, name in (("view", "review.html"), ("export", "report")):
     if main([command, source, "--output", f"{output}/{name}"]):
         raise SystemExit(1)
 """
-        result = subprocess.run(  # noqa: S603 (argv list, no shell)
+        result = subprocess.run(
             [sys.executable, "-c", script, str(ROOT / "examples" / "offline"), str(output)],
             cwd=ROOT, capture_output=True, text=True, timeout=10, check=False,
         )
