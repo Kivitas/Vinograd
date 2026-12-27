@@ -6,6 +6,7 @@ import csv
 from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 from html.parser import HTMLParser
+import inspect
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 import json
@@ -24,6 +25,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import vinograd_offline as review  # noqa: E402
+import report as report_module  # noqa: E402
 
 MALICIOUS_TITLE = "</script><script>alert(1)</script>"
 MALICIOUS_LABEL = "<!--<script>alert(2)//"
@@ -237,7 +239,7 @@ class OfflineReviewTest(unittest.TestCase):
                 "--end", "3", "--speed-unit", "km/h")
         self.assertEqual(self.cli(*args)[0], 0)
         first = {file.name: file.read_bytes() for file in out.iterdir()}
-        self.assertEqual(set(first), {"report.csv", "report.md", "report.pdf"})
+        self.assertEqual(set(first), {"report.json", "report.csv", "report.md", "report.pdf"})
         with (out / "report.csv").open(encoding="utf-8") as source:
             speed = next(row for row in csv.DictReader(source) if row["metric"].startswith("Vertical speed"))
         self.assertEqual(speed["unit"], "km/h")
@@ -253,6 +255,209 @@ class OfflineReviewTest(unittest.TestCase):
         self.assertEqual(stdout, "")
         self.assertIn("export report: test PDF failure", stderr)
         self.assertEqual(first, {file.name: file.read_bytes() for file in out.iterdir()})
+
+    def export(self, name, *extra, epoch=None, source=None):
+        out = self.root / name
+        environment = {} if epoch is None else {"SOURCE_DATE_EPOCH": str(epoch)}
+        with patch.dict(os.environ, environment):
+            if epoch is None:
+                os.environ.pop("SOURCE_DATE_EPOCH", None)
+            code, _, stderr = self.cli("export", str(source or self.recording), "--output", str(out), *extra)
+        self.assertEqual((code, stderr), (0, ""))
+        return out
+
+    def hashes(self, directory):
+        return {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in directory.iterdir()}
+
+    def generations(self, name="report"):
+        return sorted(path.name for path in self.root.glob(f".{name}-export-*"))
+
+    def test_report_json_is_sorted_and_matches_the_published_schema(self):
+        out = self.export("report")
+        text = (out / "report.json").read_text(encoding="utf-8")
+        report = json.loads(text)
+        self.assertEqual(text, json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+        published = json.loads((ROOT / "schemas" / "report.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(published, report_module.REPORT_SCHEMA)
+        report_module.validate_schema(report, published)
+        self.assertEqual(report["records"], 4)
+        self.assertEqual([event["label"] for event in report["events"]], ["First", "Second", "Later"])
+
+        for broken in (
+            report | {"records": True}, report | {"records": -1}, report | {"extra": 1},
+            report | {"content_sha256": report["content_sha256"] + "\n"},
+            report | {"events": [{}]}, report | {"airspeed": 0},
+            {key: value for key, value in report.items() if key != "title"},
+        ):
+            with self.assertRaises(ValueError):
+                report_module.validate_schema(broken, published)
+        with self.assertRaisesRegex(ValueError, "unsupported schema keywords"):
+            report_module.validate_schema("", {"maxLength": 1})
+
+    def test_renderers_use_only_the_report_object(self):
+        out = self.export("report")
+        report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+        expected = {name: (out / name).read_bytes() for name in ("report.csv", "report.md", "report.pdf")}
+        for renderer in (review.render_csv, review.render_markdown, review.render_pdf):
+            self.assertEqual(next(iter(inspect.signature(renderer).parameters)), "report")
+        self.assertEqual(list(inspect.signature(review.render_csv).parameters), ["report"])
+        self.assertEqual(list(inspect.signature(review.render_markdown).parameters), ["report"])
+        self.assertEqual(list(inspect.signature(review.render_pdf).parameters), ["report", "target"])
+
+        shutil.rmtree(self.recording)
+        forbidden = AssertionError("a renderer read the recording")
+        with patch.object(review, "load_bundle", side_effect=forbidden), \
+                patch.object(review, "read_json", side_effect=forbidden), \
+                patch.object(Path, "open", side_effect=forbidden), patch("builtins.open", side_effect=forbidden):
+            table = review.render_csv(report)
+            markdown = review.render_markdown(report)
+        self.assertEqual(table.encode("utf-8"), expected["report.csv"])
+        self.assertEqual(markdown.encode("utf-8"), expected["report.md"])
+        target = self.root / "again.pdf"
+        review.render_pdf(report, target)  # writes its target; the recording no longer exists
+        self.assertEqual(target.read_bytes(), expected["report.pdf"])
+
+    def test_exports_are_byte_identical_across_directories(self):
+        for epoch in (None, 1_700_000_000):
+            with self.subTest(epoch=epoch):
+                first = self.export(f"one-{epoch}", epoch=epoch)
+                copy = self.root / f"copy-{epoch}" / "recording"
+                shutil.copytree(self.recording, copy)
+                second = self.export(f"nested-{epoch}/two", epoch=epoch, source=copy)
+                self.assertEqual(len(self.hashes(first)), 4)
+                self.assertEqual(self.hashes(first), self.hashes(second))
+
+    def test_exports_are_identical_across_processes_and_time_zones(self):
+        results = []
+        for seed, zone in (("1", "UTC"), ("2", "Pacific/Kiritimati")):
+            environment = {**os.environ, "PYTHONHASHSEED": seed, "TZ": zone}
+            environment.pop("SOURCE_DATE_EPOCH", None)
+            out = self.root / f"process-{seed}"
+            subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "vinograd_offline.py"), "export",
+                 str(ROOT / "examples" / "offline"), "--output", str(out)],
+                env=environment, capture_output=True, timeout=30, check=True,
+            )
+            results.append(self.hashes(out))
+        self.assertEqual(results[0], results[1])
+
+    def test_unreadable_artifact_warning_does_not_depend_on_bundle_location(self):
+        (self.recording / "status.json").unlink()
+        copy = self.root / "elsewhere" / "recording"
+        shutil.copytree(self.recording, copy)
+        first = self.export("one")
+        self.assertEqual(self.hashes(first), self.hashes(self.export("two", source=copy)))
+        self.assertNotIn(str(self.root), (first / "report.json").read_text(encoding="utf-8"))
+
+    def test_source_date_epoch_changes_only_the_date_fields(self):
+        early = self.export("early", epoch=0)
+        late = self.export("late", epoch=1_700_000_000)
+        self.assertEqual((early / "report.csv").read_bytes(), (late / "report.csv").read_bytes())
+
+        first, second = (json.loads((out / "report.json").read_text(encoding="utf-8")) for out in (early, late))
+        self.assertEqual(first["generated"], {"utc": "1970-01-01T00:00:00Z", "basis": "source_date_epoch"})
+        self.assertEqual(second.pop("generated")["utc"], "2023-11-14T22:13:20Z")
+        first.pop("generated")
+        self.assertEqual(first, second)
+
+        def changed(name):
+            old, new = (out.joinpath(name).read_bytes().split(b"\n") for out in (early, late))
+            self.assertEqual(len(old), len(new))
+            return [line for before, line in zip(old, new, strict=True) if before != line]
+
+        self.assertEqual(changed("report.md"), ["- Generated (UTC) — 2023-11-14T22:13:20Z".encode()])
+        visible, info, trailer = changed("report.pdf")
+        self.assertEqual(visible, rb"(Generated \(UTC\) - 2023-11-14T22:13:20Z) Tj T*")
+        self.assertEqual(info, b"<< /CreationDate (D:20231114221320Z) /ModDate (D:20231114221320Z) >>")
+        self.assertRegex(trailer, rb"/Info \d+ 0 R /ID \[<([0-9a-f]{32})> <\1>\]")
+
+    def test_date_without_source_date_epoch_is_a_labelled_content_placeholder(self):
+        report = json.loads((self.export("one") / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["generated"]["basis"], "content_hash")
+        self.assertTrue("2000" <= report["generated"]["utc"][:4] <= "2020")
+        self.assertIn("not the export time", (self.root / "one" / "report.md").read_text(encoding="utf-8"))
+        self.manifest["title"] = "Another recording"
+        self.write_manifest()
+        other = json.loads((self.export("two") / "report.json").read_text(encoding="utf-8"))
+        self.assertNotEqual(report["generated"]["utc"], other["generated"]["utc"])
+
+    def test_invalid_source_date_epoch_is_refused(self):
+        for value in ("-1", "1.5", "soon", " 1", "253402300800"):
+            with self.subTest(value=value), patch.dict(os.environ, {"SOURCE_DATE_EPOCH": value}):
+                code, _, stderr = self.cli("export", str(self.recording), "--output", str(self.root / "out"))
+                self.assertEqual(code, 1)
+                self.assertIn("SOURCE_DATE_EPOCH", stderr)
+                self.assertFalse((self.root / "out").exists())
+                self.assertEqual(self.generations("out"), [])
+
+    def test_retention_keeps_the_newest_generations(self):
+        published = []
+        for _ in range(5):
+            out = self.export("report")
+            published.append(os.readlink(out))
+        self.assertEqual(self.generations(), sorted(published[-3:]))
+        self.assertEqual(os.readlink(out), published[-1])
+        self.export("report", "--keep", "1")
+        self.assertEqual(self.generations(), [os.readlink(out)])
+        self.assertEqual(len(self.hashes(out)), 4)
+
+    def test_failed_export_keeps_the_previous_one_and_prunes_nothing(self):
+        for _ in range(3):
+            out = self.export("report")
+        before = (self.generations(), os.readlink(out), self.hashes(out))
+        with patch.object(review, "write_pdf_lines", side_effect=OSError("test PDF failure")):
+            code, _, stderr = self.cli("export", str(self.recording), "--output", str(out), "--keep", "1")
+        self.assertEqual(code, 1)
+        self.assertIn("test PDF failure", stderr)
+        self.assertEqual((self.generations(), os.readlink(out), self.hashes(out)), before)
+
+    def test_retention_deletes_only_vinograd_generations_and_follows_no_links(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        for name in ("report.csv", "report.md", "report.pdf"):
+            (outside / name).write_text("keep me", encoding="utf-8")
+        lookalikes = {
+            ".report-export-notes": ["report.csv", "report.md", "report.pdf"],  # not a generated name
+            ".report-export-aaaaaaaa": ["report.csv", "report.md", "report.pdf", "mine.txt"],
+            ".report-export-bbbbbbbb": [],  # incomplete, perhaps another export still writing
+            ".report-export-x-export-cccccccc": ["report.csv", "report.md", "report.pdf"],
+        }
+        for directory, names in lookalikes.items():
+            (self.root / directory).mkdir()
+            for name in names:
+                (self.root / directory / name).write_text("keep me", encoding="utf-8")
+        (self.root / ".report-export-dddddddd").symlink_to(outside, target_is_directory=True)
+        linked = self.root / ".report-export-eeeeeeee"
+        linked.mkdir()
+        for name in ("report.csv", "report.md", "report.pdf"):
+            (linked / name).symlink_to(outside / name)
+        legacy = self.root / ".report-export-ffffffff"
+        shutil.copytree(outside, legacy)
+
+        for _ in range(2):
+            out = self.export("report", "--keep", "1")
+
+        self.assertFalse(legacy.exists(), "a generation from before retention is removed")
+        self.assertEqual(
+            self.generations(),
+            sorted([*lookalikes, ".report-export-dddddddd", linked.name, os.readlink(out)]),
+        )
+        self.assertEqual(sorted(path.name for path in outside.iterdir()), ["report.csv", "report.md", "report.pdf"])
+        for directory, names in lookalikes.items():
+            self.assertEqual(sorted(path.name for path in (self.root / directory).iterdir()), sorted(names))
+
+    def test_retention_error_is_a_warning_after_a_successful_export(self):
+        self.export("report")
+        with patch.object(Path, "rmdir", side_effect=OSError("busy")):
+            code, stdout, _ = self.cli("export", str(self.recording), "--output", str(self.root / "report"),
+                                       "--keep", "1")
+        self.assertEqual(code, 0)
+        self.assertTrue(any("was not removed" in warning for warning in json.loads(stdout)["warnings"]))
+
+    def test_keep_below_one_is_rejected(self):
+        with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+            review.main(["export", str(self.recording), "--output", str(self.root / "out"), "--keep", "0"])
+        self.assertFalse((self.root / "out").exists())
 
     def test_view_embeds_recording_without_mutating_sources(self):
         self.manifest["title"] = "Simulated chart <day one>"

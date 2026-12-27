@@ -6,15 +6,118 @@ section) but structurally correct: it writes a real xref table whose
 byte offsets are re-verified against the produced bytes before the file
 is accepted. That mechanical check is the honest guarantee we can make
 without a PDF viewer; visual layout is not claimed.
+
+This module also holds the schema of the offline export's ``report.json``
+(published as ``schemas/report.schema.json``) and the small validator for it.
+The schema lives in code so that a packaged copy of the tools, which may not
+carry the whole ``schemas`` directory, still validates every export.
 """
 from __future__ import annotations
 
 import argparse
 import csv
+from datetime import datetime
+import hashlib
 import json
 import os
+import re
 import sys
 from typing import Any
+
+
+def _object(properties: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "object", "additionalProperties": False, "required": sorted(properties),
+            "properties": properties}
+
+
+_TEXT: dict[str, Any] = {"type": "string"}
+_NUMBER: dict[str, Any] = {"type": "number"}
+_OPTIONAL_NUMBER: dict[str, Any] = {"type": ["number", "null"]}
+_COUNT: dict[str, Any] = {"type": "integer", "minimum": 0}
+_UINT_TEXT: dict[str, Any] = {"type": "string", "pattern": "^[0-9]+$"}
+_UNAVAILABLE: dict[str, Any] = {"type": "null"}
+
+REPORT_SCHEMA: dict[str, Any] = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Vinograd offline report",
+    **_object({
+        "report_version": {"const": 1},
+        "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "generated": _object({
+            "utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+            "basis": {"enum": ["source_date_epoch", "content_hash"]},
+        }),
+        "title": _TEXT,
+        "provenance": _TEXT,
+        "telemetry_schema": _TEXT,
+        "bundle_version": {"type": ["integer", "null"]},
+        "origin_us": _UINT_TEXT,
+        "window": _object({"start_s": _NUMBER, "end_s": _NUMBER, "duration_s": _NUMBER}),
+        "records": _COUNT,
+        "vertical_speed_unit": {"enum": ["m/s", "km/h"]},
+        "ground_speed": _UNAVAILABLE,
+        "airspeed": _UNAVAILABLE,
+        "fuel_quantity": _UNAVAILABLE,
+        "artifacts": _object({name: _TEXT for name in ("telemetry", "events", "status", "track")}),
+        "channels": {"type": "array", "items": _object({
+            "key": _TEXT, "metric": _TEXT, "unit": _TEXT, "valid": _COUNT, "missing": _COUNT,
+            "min": _OPTIONAL_NUMBER, "min_time_s": _OPTIONAL_NUMBER,
+            "max": _OPTIONAL_NUMBER, "max_time_s": _OPTIONAL_NUMBER, "mean": _OPTIONAL_NUMBER,
+        })},
+        "events": {"type": "array", "items": _object({
+            "time_s": _NUMBER, "timestamp_us": _UINT_TEXT, "label": _TEXT,
+        })},
+        "status": {"type": ["array", "null"], "items": _object({
+            "time_s": _NUMBER, "timestamp_us": _UINT_TEXT, "source": _TEXT, "status": _TEXT, "note": _TEXT,
+        })},
+        "warnings": {"type": "array", "items": _TEXT},
+    }),
+}
+
+_JSON_TYPES: dict[str, tuple[type, ...]] = {
+    "object": (dict,), "array": (list,), "string": (str,), "integer": (int,),
+    "number": (int, float), "null": (type(None),),
+}
+_KEYWORDS = {"$schema", "title", "type", "const", "enum", "pattern", "minimum", "required",
+             "properties", "additionalProperties", "items"}
+
+
+def validate_schema(value: object, schema: dict[str, Any], where: str = "report") -> None:
+    """Check value against the JSON Schema keywords that REPORT_SCHEMA uses.
+
+    Raises ValueError on a mismatch, and also on a keyword it does not implement, so a
+    constraint can never be silently ignored.
+    """
+    unknown = set(schema) - _KEYWORDS
+    if unknown:
+        raise ValueError(f"unsupported schema keywords: {sorted(unknown)}")
+    if "type" in schema:
+        names = [schema["type"]] if isinstance(schema["type"], str) else schema["type"]
+        # bool is a subclass of int in Python, but not a JSON number.
+        if isinstance(value, bool) or not any(isinstance(value, _JSON_TYPES[name]) for name in names):
+            raise ValueError(f"{where}: expected {' or '.join(names)}")
+    if "const" in schema and (type(value) is not type(schema["const"]) or value != schema["const"]):
+        raise ValueError(f"{where}: expected {schema['const']!r}")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{where}: expected one of {schema['enum']}")
+    if "pattern" in schema and isinstance(value, str) and not re.fullmatch(schema["pattern"], value):
+        raise ValueError(f"{where}: does not match {schema['pattern']}")
+    if "minimum" in schema and isinstance(value, (int, float)) and value < schema["minimum"]:
+        raise ValueError(f"{where}: below {schema['minimum']}")
+    if isinstance(value, dict):
+        properties = schema.get("properties", {})
+        missing = [key for key in schema.get("required", []) if key not in value]
+        extra = [key for key in value if key not in properties]
+        if missing:
+            raise ValueError(f"{where}: missing {missing}")
+        if extra and schema.get("additionalProperties") is False:
+            raise ValueError(f"{where}: unexpected {extra}")
+        for key, item in value.items():
+            if key in properties:
+                validate_schema(item, properties[key], f"{where}.{key}")
+    if isinstance(value, list) and "items" in schema:
+        for index, item in enumerate(value):
+            validate_schema(item, schema["items"], f"{where}[{index}]")
 
 
 def summary_rows(csv_path: str) -> list[dict[str, Any]]:
@@ -99,8 +202,13 @@ def write_pdf_report(table: list[dict[str, Any]], analysis: dict[str, Any] | Non
     write_pdf_lines(lines, path)
 
 
-def write_pdf_lines(lines: list[str], path: str | os.PathLike[str]) -> None:
-    """Write paginated text to PDF and verify its cross-reference table."""
+def write_pdf_lines(lines: list[str], path: str | os.PathLike[str], date: datetime | None = None) -> None:
+    """Write paginated text to PDF and verify its cross-reference table.
+
+    The output depends only on the arguments; the clock is never read. With ``date``
+    (UTC) the file also carries /CreationDate, /ModDate and a trailer /ID derived
+    from the date and the page objects. Without it the file has none of the three.
+    """
     # Split into pages of 48 lines; text content uses BT/ET with TL/Td.
     pages = [lines[i:i + 48] for i in range(0, len(lines), 48)] or [["(empty)"]]
 
@@ -127,6 +235,16 @@ def write_pdf_lines(lines: list[str], path: str | os.PathLike[str]) -> None:
         objects.append(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n"
                        + stream + b"\nendstream")
 
+    identifier = ""
+    info = ""
+    if date is not None:
+        stamp = date.strftime("D:%Y%m%d%H%M%SZ")
+        # The ID covers the text as well as the date, so different reports get different IDs.
+        digest = hashlib.sha256(b"\0".join([stamp.encode(), *objects])).hexdigest()[:32]
+        identifier = f" /ID [<{digest}> <{digest}>]"
+        objects.append(f"<< /CreationDate ({stamp}) /ModDate ({stamp}) >>".encode())
+        info = f" /Info {len(objects)} 0 R"
+
     out = bytearray(b"%PDF-1.4\n")
     offsets: list[int] = []
     for idx, body in enumerate(objects, start=1):
@@ -137,7 +255,7 @@ def write_pdf_lines(lines: list[str], path: str | os.PathLike[str]) -> None:
     out += b"0000000000 65535 f \n"
     for off in offsets:
         out += f"{off:010d} 00000 n \n".encode()
-    out += (f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+    out += (f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R{info}{identifier} >>\n"
             f"startxref\n{xref_at}\n%%EOF\n").encode()
 
     # Mechanical verification: re-read the xref and confirm each offset
