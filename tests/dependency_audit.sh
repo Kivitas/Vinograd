@@ -28,15 +28,35 @@ python3 - <<'PY' || exit 1
 import ast, pathlib, sys
 stdlib = set(sys.stdlib_module_names)
 # Local modules = every .py file in the repo (a third-party import has no file here).
-local = {q.stem for q in pathlib.Path(".").rglob("*.py")
-         if "build/" not in str(q) and "node_modules" not in str(q)}
+def skipped(path):
+    s = str(path)
+    return "build/" in s or "node_modules" in s or path.parts[0] in (".claude", ".git")
+local = {q.stem for q in pathlib.Path(".").rglob("*.py") if not skipped(q)}
+
+def optional_imports(tree):
+    """Imports inside `try:` blocks whose handlers catch ImportError are optional extras."""
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Try):
+            names = set()
+            for h in node.handlers:
+                types = h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]
+                names |= {t.id for t in types if isinstance(t, ast.Name)}
+            if names & {"ImportError", "ModuleNotFoundError"}:
+                for stmt in node.body:
+                    found |= {id(n) for n in ast.walk(stmt)}
+    return found
+
 bad = []
 for p in pathlib.Path(".").rglob("*.py"):
     s = str(p)
-    if "build/" in s or "node_modules" in s:
+    if skipped(p):
         continue
     tree = ast.parse(p.read_text(), filename=s)
+    optional = optional_imports(tree)
     for node in ast.walk(tree):
+        if id(node) in optional:
+            continue
         if isinstance(node, ast.Import):
             for a in node.names:
                 root = a.name.split(".")[0]
