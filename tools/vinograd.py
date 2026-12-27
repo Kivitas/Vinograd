@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 
@@ -31,7 +30,6 @@ sys.path.insert(0, os.path.join(ROOT, "simulation", "python-scenarios"))
 
 import osm_fetch          # noqa: E402
 import osm_pbf            # noqa: E402
-import osm_world          # noqa: E402
 
 BANNER = r"""
  __   __ _             _
@@ -91,9 +89,7 @@ def map_load(source: str, quiet: bool = False, bbox: str | None = None,
         if rc != 0:
             return False, "download failed"
         path = osm_fetch.target_path(key)
-    elif source.startswith("pbf:"):
-        path = source.split(":", 1)[1]
-    elif source.startswith("json:"):
+    elif source.startswith("pbf:") or source.startswith("json:"):
         path = source.split(":", 1)[1]
     else:
         return False, f"unknown map source {source!r}"

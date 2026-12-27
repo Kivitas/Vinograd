@@ -29,7 +29,7 @@ import statistics
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
-from generated_fields import FLOAT_BOUNDS, INT_BOUNDS, SCHEMA_VERSION  # noqa: E402
+from generated_fields import FLOAT_BOUNDS, SCHEMA_VERSION
 
 MODEL_ID = "baseline-rules-zscore"
 MODEL_VERSION = "2.0.0"

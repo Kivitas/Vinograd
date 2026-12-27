@@ -149,7 +149,7 @@ def way_block(ways, strings):
             vals.append(idx[v])
         if keys:
             w_bytes += fld(2, 2, packed(keys, False)) + fld(3, 2, packed(vals, False))
-        
+
         # Refs: delta-encoded node IDs
         # First node ID absolute, subsequent are diffs
         refs = []
@@ -165,11 +165,11 @@ def way_block(ways, strings):
     for _, nodes, _ in ways:
         for n_id, lat, lon in nodes:
             all_nodes.append((lat, lon, {}))
-    
+
     # We can combine dense block nodes and way group
     # Let's construct a PrimitiveBlock with string table, dense nodes (or regular nodes), and way group.
     st = b"".join(fld(1, 2, s) for s in table)
-    
+
     # Build dense nodes for all referenced nodes
     ids, lats, lons = [], [], []
     pid = pla = plo = 0
@@ -180,7 +180,7 @@ def way_block(ways, strings):
         lons.append(lo - plo); plo = lo
     dense = (fld(1, 2, packed(ids, True)) + fld(8, 2, packed(lats, True))
              + fld(9, 2, packed(lons, True)))
-    
+
     group = fld(2, 2, dense) + group_bytes
     return fld(1, 2, st) + fld(2, 2, group) + fld(17, 0, varint(100)) \
         + fld(19, 0, varint(0)) + fld(20, 0, varint(0))

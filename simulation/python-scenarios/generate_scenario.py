@@ -15,9 +15,9 @@ import sqlite3
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
-from osm_pbf import haversine_m  # noqa: E402
-from osm_world import CITIES, region_for_point  # noqa: E402
-from generated_fields import SCHEMA_VERSION  # noqa: E402
+from osm_pbf import haversine_m
+from osm_world import CITIES, region_for_point
+from generated_fields import SCHEMA_VERSION
 
 
 def _query_map_context(

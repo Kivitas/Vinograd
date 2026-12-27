@@ -116,7 +116,7 @@ def ingest_geojson(conn, path, counter, bbox=None, max_features=None) -> int:
         props = feat.get("properties", {}) or {}
         str_props = {str(k): str(v) for k, v in props.items() if v is not None}
         cls = osm_pbf.classify_tags(str_props)
-        if "kind" in props and props["kind"]:
+        if props.get("kind"):
             kind = str(props["kind"])
             subtype = str(props.get("subtype", cls[1] if cls else ""))
         elif cls is not None:

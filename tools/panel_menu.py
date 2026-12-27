@@ -107,9 +107,8 @@ class GpioKeys:
         for n in pins.values():  # export + input; errors are reported by hardware-check
             for path, val in ((f"{root}/class/gpio/export", str(n)),
                               (f"{root}/class/gpio/gpio{n}/direction", "in")):
-                with contextlib.suppress(OSError):
-                    with open(path, "w") as fh:
-                        fh.write(val)
+                with contextlib.suppress(OSError), open(path, "w") as fh:
+                    fh.write(val)
 
     def _pressed(self, key: str) -> bool:
         try:
