@@ -17,7 +17,9 @@ select = ["E", "F", "W", "B", "S", "SIM", "UP", "RUF"]
 # PTH (pathlib) is deliberately not enabled for this pass.
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+# Tests and the spike launch node/Playwright with argv lists they build themselves.
+"tests/**" = ["S101", "S603"]
+"tools/viewer_spike.py" = ["S603"]
 # Written by the codegen step (make codegen); do not reformat by hand.
 "tools/generated_*.py" = ["E501"]
 
