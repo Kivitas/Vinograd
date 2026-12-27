@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vinograd:bundle:v1:track",
+  "title": "Vinograd bundle track (GeoJSON profile)",
+  "description": "Positions are [longitude, latitude, altitude?]. A bad feature is skipped and a bad point breaks the path; the bundle still loads. Equal array lengths and increasing timestamps are checked outside the schema.",
+  "type": "object",
+  "required": ["type", "features"],
+  "properties": {
+    "type": {"const": "FeatureCollection"},
+    "features": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/lineString"}, {"$ref": "#/$defs/point"}]}}
+  },
+  "$defs": {
+    "lineString": {
+      "type": "object",
+      "required": ["type", "geometry", "properties"],
+      "properties": {
+        "type": {"const": "Feature"},
+        "geometry": {
+          "type": "object",
+          "required": ["type", "coordinates"],
+          "properties": {
+            "type": {"const": "LineString"},
+            "coordinates": {"type": "array", "items": {"$ref": "#/$defs/position"}}
+          }
+        },
+        "properties": {
+          "type": "object",
+          "required": ["timestamps_us"],
+          "properties": {"timestamps_us": {"type": "array", "items": {"$ref": "#/$defs/uint64"}}}
+        }
+      }
+    },
+    "point": {
+      "type": "object",
+      "required": ["type", "geometry", "properties"],
+      "properties": {
+        "type": {"const": "Feature"},
+        "geometry": {
+          "type": "object",
+          "required": ["type", "coordinates"],
+          "properties": {"type": {"const": "Point"}, "coordinates": {"$ref": "#/$defs/position"}}
+        },
+        "properties": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["timestamps_us"],
+              "properties": {
+                "timestamps_us": {"type": "array", "items": {"$ref": "#/$defs/uint64"}, "minItems": 1, "maxItems": 1}
+              }
+            },
+            {
+              "type": "object",
+              "required": ["timestamp_us"],
+              "properties": {"timestamps_us": {"type": "null"}, "timestamp_us": {"$ref": "#/$defs/uint64"}}
+            }
+          ]
+        }
+      }
+    },
+    "position": {
+      "type": "array",
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "type": ["number", "string"],
+          "pattern": "^\\s*[+-]?(?:\\d(?:_?\\d)*(?:\\.(?:\\d(?:_?\\d)*)?)?|\\.\\d(?:_?\\d)*)(?:[eE][+-]?\\d(?:_?\\d)*)?\\s*(?![\\s\\S])",
+          "x-numericString": true,
+          "minimum": -180,
+          "maximum": 180
+        },
+        {
+          "type": ["number", "string"],
+          "pattern": "^\\s*[+-]?(?:\\d(?:_?\\d)*(?:\\.(?:\\d(?:_?\\d)*)?)?|\\.\\d(?:_?\\d)*)(?:[eE][+-]?\\d(?:_?\\d)*)?\\s*(?![\\s\\S])",
+          "x-numericString": true,
+          "minimum": -90,
+          "maximum": 90
+        },
+        {
+          "type": ["number", "string", "null"],
+          "pattern": "^\\s*[+-]?(?:\\d(?:_?\\d)*(?:\\.(?:\\d(?:_?\\d)*)?)?|\\.\\d(?:_?\\d)*)(?:[eE][+-]?\\d(?:_?\\d)*)?\\s*(?![\\s\\S])",
+          "x-numericString": true
+        }
+      ]
+    },
+    "uint64": {
+      "description": "Unsigned 64-bit integer: a JSON integer literal (not 5.0) or a string of ASCII digits.",
+      "type": ["integer", "string"],
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "pattern": "^0*(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)(?![\\s\\S])",
+      "x-integerLiteral": true
+    }
+  }
+}

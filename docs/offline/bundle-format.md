@@ -56,3 +56,57 @@ The reader never writes bundles. `view` writes a standalone HTML page. `export`
 writes CSV, Markdown and PDF reports stamped with the report version (1), the
 telemetry schema and the bundle version. `import` stores the parsed recording in
 the `offline_runs` table of a local SQLite file.
+
+## Schemas
+
+The JSON files of a bundle are described by JSON Schema (draft 2020-12) files in
+[`schemas/bundle/`](../../schemas/bundle): [manifest](../../schemas/bundle/manifest.schema.json),
+[events](../../schemas/bundle/events.schema.json), [status](../../schemas/bundle/status.schema.json) and
+[track](../../schemas/bundle/track.schema.json). They describe what the reader accepts today, no more and
+no less. Telemetry is CSV and has no schema; the validator checks its rules in code.
+
+```sh
+python3 tools/validate_bundle.py path/to/bundle   # or a manifest.json, or a bare CSV
+make bundle-schemas                                # the example bundle and the fixture corpus
+```
+
+Each problem is printed with the file and a JSON pointer:
+
+- `error`: the reader rejects the whole bundle. The exit status is 1.
+- `warning`: the reader loads the bundle but drops that artifact, entry, feature or point.
+
+Invalid channel values, sequence gaps, and duplicated or reordered entries are not reported.
+
+The track profile is a GeoJSON `FeatureCollection` of `LineString` or `Point` features. Positions are
+`[longitude, latitude, altitude?]`; altitude may be absent or `null`. Timestamps are in
+`properties.timestamps_us` (one per position), or `properties.timestamp_us` for a `Point`.
+
+`format` is annotation-only and is not used: timestamps are checked as integers or digit strings in the
+range of an unsigned 64-bit integer.
+
+### Using another JSON Schema validator
+
+The schema files alone are not the whole contract. `tools/validate_bundle.py` also checks:
+
+- artifact paths resolve to a file inside the bundle;
+- the telemetry CSV rules above;
+- `coordinates` and `timestamps_us` have the same length, and timestamps increase along a `LineString`
+  (counting restarts after a dropped point);
+- `x-integerLiteral`: `1.0` is not accepted where an integer is wanted;
+- `x-numericString`: a coordinate given as a string must be finite and within the numeric bounds.
+
+It also treats `NaN` and `Infinity`, which Python's parser accepts, as not being numbers. The patterns
+are written for Python's `re`; under ECMA-262, `\s` and `\d` match slightly different characters.
+
+### Candidate tightenings
+
+The reader, and therefore the schemas, accept the following. Changing any of them changes what loads.
+
+- Longitude, latitude and altitude may be strings in any Python `float` syntax (`" 1_0.5 "`).
+- Unknown keys are ignored everywhere, so a misspelled `note` or `title` passes silently.
+- `events`, `status` and `track` in the manifest may hold any value; a bad one only drops the artifact.
+- A `LineString` with empty `coordinates` and `timestamps_us` is dropped without a warning.
+- Position elements after the third are ignored, and altitude has no bounds.
+- A `Point` with `timestamps_us` ignores `timestamp_us`.
+- Timestamp strings may have any number of leading zeros.
+- Event and status timestamps may fall outside the recording.
