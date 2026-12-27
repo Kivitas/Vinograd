@@ -1,7 +1,7 @@
 {
   "name": "vinograd-simulated-aerospace-telemetry-platform",
-  "version": "3.0.0",
-  "schema_version": "3.0",
+  "version": "3.1.0",
+  "schema_version": "4.0",
   "license": "LGPL-3.0-or-later",
   "copyright": "Copyright (C) 2026 kivitas",
   "mode": "ground-based simulation experiment; guidance and actuators are simulated and interlocked, never connected to a real vehicle",
@@ -27,13 +27,13 @@
   "verification": {
     "unit": [
       "C HAL tests",
-      "17 Python tests",
-      "Rust #[test] suite (12 tests)"
+      "59 Python tests",
+      "Rust #[test] suite (13 tests)"
     ],
     "self_tests": [
-      "sim-engine selftest (40 checks)",
+      "sim-engine selftest (54 checks)",
       "rust-guard selftest",
-      "java-selftest",
+      "java-selftest (16 checks)",
       "go-orchestrator selfcheck"
     ],
     "integration": "tests/run_integration.sh",

@@ -28,7 +28,7 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench lint py-test
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench lint py-test facts facts-check
 all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/test_linux_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
@@ -154,6 +154,13 @@ offline-bench:
 
 sbom:
 	python3 tools/generate_sbom.py
+
+# Test counts and versions, taken from real runs (needs pytest).
+facts: all
+	python3 tools/gen_facts.py
+
+facts-check: all
+	python3 tools/gen_facts.py --check
 
 audit-deps:
 	bash tests/dependency_audit.sh

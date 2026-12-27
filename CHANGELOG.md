@@ -6,16 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Version 3.1.0. See [UPGRADING.md](UPGRADING.md) for the steps.
+
 ### Added
 
-- Overhaul plan (plan.md)
-- Community files: SECURITY, CONTRIBUTING, CODE_OF_CONDUCT, dependabot
+- `VERSION` and `SCHEMA_VERSION` files, and `make facts` / `make facts-check` to
+  regenerate and verify versions and test counts (`docs/generated/facts.md`)
+- `pyproject.toml` with ruff, mypy, pytest and coverage settings; `make lint` and
+  `make py-test`
+- Offline bundle format and compatibility matrix (`docs/offline/bundle-format.md`)
+- Community files (SECURITY, CONTRIBUTING, CODE_OF_CONDUCT), Dependabot and
+  pre-commit configuration
 
 ### Changed
 
-- Overhaul plan (plan.md)
-- Community files: SECURITY, CONTRIBUTING, CODE_OF_CONDUCT, dependabot
+- Python 3.11 or newer is now the declared minimum
+- CI is split into build, test, lint, acceptance and bench jobs; acceptance and
+  benchmarks no longer run on every pull request
+- `make audit-deps` allows optional third-party imports guarded by `ImportError`
+- SBOM is CycloneDX 1.6, names the project `vinograd`, and lists C and C++
+  sources with SHA-256
+- README test counts now link to the generated facts
+- Overhaul plan (plan.md) rewritten
+
+### Fixed
+
+- SQLite connections left open by the panel menu, CLI map queries and tests
+- `project-manifest.json` reports telemetry schema 4.0 instead of 3.0, and
+  current test counts
 
 ### Removed
 
-- Planned: removal of the `--interlocks none` option (plan.md §2, not yet implemented)
+- Nothing. Removal of the `--interlocks none` option is planned (plan.md §2) and
+  not yet implemented
