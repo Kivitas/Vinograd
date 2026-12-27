@@ -1,0 +1,8 @@
+[
+  {"timestamp_us": 1000000, "label": "Recording begins"},
+  {"timestamp_us": 1800000, "label": "Ascent label"},
+  {"timestamp_us": 1800000, "label": "Orientation observation"},
+  {"timestamp_us": 2500000, "label": "Observation between telemetry samples"},
+  {"timestamp_us": 4450000, "label": "Descent label"},
+  {"timestamp_us": 5000000, "label": "Recording ends"}
+]

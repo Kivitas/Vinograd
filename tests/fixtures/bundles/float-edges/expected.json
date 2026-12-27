@@ -1,0 +1,15 @@
+{
+  "verdict": "ok",
+  "warnings": [
+    "telemetry.csv:4: invalid gyro_x",
+    "telemetry.csv:5: invalid gyro_x",
+    "telemetry.csv:6: invalid gyro_x",
+    "telemetry.csv:7: invalid gyro_x",
+    "telemetry.csv:8: invalid gyro_x",
+    "telemetry.csv: 6 invalid channel values in total",
+    "No optional events artifact",
+    "No optional status artifact",
+    "No optional track artifact"
+  ],
+  "samples": {"gyro_x": [-0.0, 1e-320, null, null, null, null, null, 2.5, 1.0, 0.5, null, null, 0.0]}
+}

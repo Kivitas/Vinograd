@@ -1,0 +1,4 @@
+timestamp_us,seq,altitude_m,roll_deg
+1000000,0,10,0
+1250000,1,,5
+1500000,2,12,

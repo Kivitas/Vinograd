@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "telemetry_schema": "4.0",
+  "title": "Synthetic telemetry only",
+  "telemetry": "telemetry.csv"
+}

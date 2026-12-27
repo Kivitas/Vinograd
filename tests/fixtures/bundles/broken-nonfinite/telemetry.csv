@@ -1,0 +1,4 @@
+timestamp_us,altitude_m,roll_deg
+1000000,nan,0
+2000000,11,inf
+3000000,-Infinity,2
