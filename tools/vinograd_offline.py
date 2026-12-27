@@ -17,12 +17,13 @@ from __future__ import annotations
 import argparse
 import base64
 from bisect import bisect_left, bisect_right
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 import csv
 from datetime import UTC, datetime, timedelta
 import hashlib
 from html.parser import HTMLParser
 from io import StringIO
+from itertools import pairwise
 import json
 import math
 import os
@@ -469,6 +470,100 @@ def reduced_levels(data: dict[str, Any], method: str, multiplier: int) -> Iterat
         bins *= LEVEL_STEP
 
 
+def record_quality(times: Sequence[float], sequences: Sequence[int | str | None]) -> dict[str, Any]:
+    """Sequence gaps and timestamp problems of a recording; every channel shares these records.
+
+    A sequence gap is a pair of neighbouring records whose numbers are not consecutive, as the
+    importer marks them. ``longest_gap`` is the one spanning the most time. load_bundle refuses
+    timestamps that do not strictly increase, so a loaded recording has no regressions or
+    duplicates; they are counted here so the figures never rest on that assumption.
+    """
+    gaps = regressions = duplicates = 0
+    numbered = False
+    longest: dict[str, Any] | None = None
+    problem: float | None = None
+    for index in range(len(times)):
+        number = sequences[index]
+        numbered = numbered or number is not None
+        if index == 0:
+            continue
+        before, now = times[index - 1], times[index]
+        if now <= before:
+            regressions += now < before
+            duplicates += now == before
+            problem = now if problem is None else problem
+        previous = sequences[index - 1]
+        if previous is None or number is None or int(number) == int(previous) + 1:
+            continue
+        gaps += 1
+        if longest is None or now - before > longest["duration_s"]:
+            longest = {
+                "start_s": before, "end_s": now, "duration_s": now - before,
+                "skipped": max(0, int(number) - int(previous) - 1),
+            }
+    return {
+        "sequence_gaps": gaps if numbered else None,
+        "longest_gap": longest,
+        "timestamp_regressions": regressions,
+        "timestamp_duplicates": duplicates,
+        "first_timestamp_problem_s": problem,
+    }
+
+
+def sample_rate(times: Sequence[float]) -> tuple[float | None, float | None]:
+    """Effective rate (Hz) over these sample times, and the standard deviation of the intervals (ms)."""
+    intervals = len(times) - 1
+    if intervals < 1 or not times[-1] > times[0]:
+        return None, None
+    mean = (times[-1] - times[0]) / intervals
+    variance = math.fsum((b - a - mean) ** 2 for a, b in pairwise(times)) / intervals
+    return 1 / mean, math.sqrt(variance) * 1000
+
+
+def data_quality(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Per-channel quality figures, computed from every raw sample."""
+    times = data["times"]
+    shared = record_quality(times, data["sequences"])
+    complete_rate: tuple[float | None, float | None] | None = None
+    result = []
+    for channel in data["channels"]:
+        samples = channel["samples"]
+        present = [time for time, value in zip(times, samples, strict=True) if not downsample.is_missing(value)]
+        missing = len(samples) - len(present)
+        if missing:
+            rate, jitter = sample_rate(present)
+            first = next(t for t, value in zip(times, samples, strict=True) if downsample.is_missing(value))
+        else:
+            # Channels with no missing value share the record times: work their rate out once.
+            complete_rate = sample_rate(present) if complete_rate is None else complete_rate
+            rate, jitter = complete_rate
+            first = None
+        result.append({
+            "key": channel["key"], "label": channel["label"],
+            "samples": len(present), "missing": missing, "first_missing_s": first,
+            "rate_hz": rate, "jitter_ms": jitter, **shared,
+        })
+    return result
+
+
+def compare_summaries(
+    data: dict[str, Any], first: list[dict[str, Any]], second: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Per-channel summaries of two runs and their differences (second minus first)."""
+    rows = []
+    for channel, a, b in zip(data["channels"], first, second, strict=True):
+        rows.append({
+            "key": channel["key"], "label": channel["label"],
+            "a": {key: a[key] for key in SUMMARY_KEYS},
+            "b": {key: b[key] for key in SUMMARY_KEYS},
+            "delta": {
+                key: None if a[key] is None or b[key] is None else b[key] - a[key]
+                for key in ("valid", "missing", "min", "max", "mean")
+            },
+        })
+    return rows
+
+
 def page_data(
     data: dict[str, Any], levels: list[Level], raw: bool,
     summaries: list[dict[str, Any]], notes: list[str],
@@ -508,6 +603,7 @@ def page_data(
         } if raw else None,
         "levels": descriptions,
         "channels": channels,
+        "quality": data_quality(data),
         "notes": notes,
         "warnings": data["warnings"],
         "artifacts": data["artifacts"],
@@ -526,6 +622,52 @@ def raw_size_estimate(data: dict[str, Any]) -> int:
     return prefix * count // sample
 
 
+def select_levels(
+    data: dict[str, Any], budget: int, render: Callable[[list[Level], bool], str], method: str,
+    multiplier: int,
+) -> tuple[str, list[Level], bool]:
+    """Choose what one run embeds within ``budget`` bytes of ``render`` output.
+
+    The coarsest reduced level always, then the raw samples if they fit; otherwise as many finer
+    reduced levels as fit. Returns the rendered text, the reduced levels and whether raw is in.
+    """
+    generator = reduced_levels(data, method, multiplier)
+    levels = [level for level in [next(generator, None)] if level is not None]
+    if not levels:
+        return render(levels, True), levels, True
+    page, raw = render(levels, False), False
+    if len(page.encode("utf-8")) + raw_size_estimate(data) <= budget * 1.1:
+        with_raw = render(levels, True)
+        if len(with_raw.encode("utf-8")) <= budget:
+            page, raw = with_raw, True
+    while not raw and len(page.encode("utf-8")) <= budget:
+        finer = next(generator, None)
+        if finer is None:
+            break
+        levels.append(finer)
+        candidate = render(levels, False)
+        if len(candidate.encode("utf-8")) > budget:
+            levels.pop()
+            break
+        page = candidate
+    return page, levels, raw
+
+
+def embedded_levels(levels: list[Level], raw: bool) -> list[dict[str, Any]]:
+    return ([{"method": info["method"], "bins": info["bins"]} for info, _ in levels]
+            + ([{"method": "raw", "bins": None}] if raw else []))
+
+
+def budget_bytes(budget_mb: float) -> int:
+    if not (math.isfinite(budget_mb) and budget_mb > 0):
+        raise ReviewError("the page budget must be a positive number of megabytes")
+    return int(budget_mb * MEGABYTE)
+
+
+def over_budget_note(size: int, budget_mb: float) -> str:
+    return f"This page is {size / MEGABYTE:.1f} MB, over the {budget_mb:g} MB budget."
+
+
 def build_view(
     data: dict[str, Any], budget_mb: float = DEFAULT_BUDGET_MB, method: str = PAGE_METHOD,
     multiplier: int = PAGE_MULTIPLIER,
@@ -535,45 +677,71 @@ def build_view(
     The page holds the coarsest reduced level, then the raw samples if the page stays within
     ``budget_mb``; otherwise as many finer reduced levels as fit.
     """
-    if not (math.isfinite(budget_mb) and budget_mb > 0):
-        raise ReviewError("the page budget must be a positive number of megabytes")
-    budget = int(budget_mb * MEGABYTE)
+    budget = budget_bytes(budget_mb)
     template = checked_template()
     summaries = summarize(data, None, None, "m/s")[3]
-    generator = reduced_levels(data, method, multiplier)
-    levels = [level for level in [next(generator, None)] if level is not None]
 
-    def render(raw: bool, notes: tuple[str, ...] = ()) -> str:
+    def render(levels: list[Level], raw: bool, notes: tuple[str, ...] = ()) -> str:
         return assemble_page(template, page_data(data, levels, raw, summaries, list(notes)))
 
-    if not levels:
-        page, raw = render(True), True
-    else:
-        page, raw = render(False), False
-        if len(page.encode("utf-8")) + raw_size_estimate(data) <= budget * 1.1:
-            with_raw = render(True)
-            if len(with_raw.encode("utf-8")) <= budget:
-                page, raw = with_raw, True
-        while not raw and len(page.encode("utf-8")) <= budget:
-            finer = next(generator, None)
-            if finer is None:
-                break
-            levels.append(finer)
-            candidate = render(False)
-            if len(candidate.encode("utf-8")) > budget:
-                levels.pop()
-                break
-            page = candidate
+    page, levels, raw = select_levels(data, budget, render, method, multiplier)
     size = len(page.encode("utf-8"))
     if size > budget:
-        page = render(raw, (f"This page is {size / MEGABYTE:.1f} MB, over the {budget_mb:g} MB budget.",))
+        page = render(levels, raw, (over_budget_note(size, budget_mb),))
         size = len(page.encode("utf-8"))
     return page, {
         "page_bytes": size,
         "budget_bytes": budget,
         "raw_embedded": raw,
-        "levels": [{"method": info["method"], "bins": info["bins"]} for info, _ in levels]
-        + ([{"method": "raw", "bins": None}] if raw else []),
+        "levels": embedded_levels(levels, raw),
+    }
+
+
+def build_compare_view(
+    data: dict[str, Any], other: dict[str, Any], budget_mb: float = DEFAULT_BUDGET_MB,
+    method: str = PAGE_METHOD, multiplier: int = PAGE_MULTIPLIER,
+) -> tuple[str, dict[str, Any]]:
+    """Return one page holding two runs, aligned on elapsed time.
+
+    Both runs go through the same level selection, each with half of what the budget leaves
+    after the viewer itself and the difference table. The second run carries no events, status
+    or track: the page shows those for the first run only.
+    """
+    budget = budget_bytes(budget_mb)
+    template = checked_template()
+    runs = (data, {**other, "events": [], "status": None, "track": None})
+    summaries = [summarize(run, None, None, "m/s")[3] for run in runs]
+    comparison = compare_summaries(data, summaries[0], summaries[1])
+    shell = len(assemble_page(template, {"comparison": comparison}).encode("utf-8"))
+    share = max(0, (budget - shell) // 2)
+    selected: list[tuple[list[Level], bool]] = []
+    for run, summary in zip(runs, summaries, strict=True):
+        def render(levels: list[Level], raw: bool, run: dict[str, Any] = run,
+                   summary: list[dict[str, Any]] = summary) -> str:
+            return embed_json(page_data(run, levels, raw, summary, []))
+
+        _, levels, raw = select_levels(run, share, render, method, multiplier)
+        selected.append((levels, raw))
+
+    def assemble(notes: list[str]) -> str:
+        first, second = (
+            page_data(run, levels, raw, summary, notes if position == 0 else [])
+            for position, (run, summary, (levels, raw)) in enumerate(zip(runs, summaries, selected, strict=True))
+        )
+        return assemble_page(template, {**first, "compare": second, "comparison": comparison})
+
+    page = assemble([])
+    size = len(page.encode("utf-8"))
+    if size > budget:
+        page = assemble([over_budget_note(size, budget_mb)])
+        size = len(page.encode("utf-8"))
+    (levels_a, raw_a), (levels_b, raw_b) = selected
+    return page, {
+        "page_bytes": size,
+        "budget_bytes": budget,
+        "raw_embedded": raw_a,
+        "levels": embedded_levels(levels_a, raw_a),
+        "compare": {"raw_embedded": raw_b, "levels": embedded_levels(levels_b, raw_b)},
     }
 
 
@@ -582,8 +750,12 @@ def render_view(data: dict[str, Any], budget_mb: float = DEFAULT_BUDGET_MB) -> s
     return build_view(data, budget_mb)[0]
 
 
-def write_view(data: dict[str, Any], output: Path, budget_mb: float = DEFAULT_BUDGET_MB) -> dict[str, Any]:
-    html, info = build_view(data, budget_mb)
+def write_view(
+    data: dict[str, Any], output: Path, budget_mb: float = DEFAULT_BUDGET_MB,
+    compare: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    html, info = (build_view(data, budget_mb) if compare is None
+                  else build_compare_view(data, compare, budget_mb))
     page = html.encode("utf-8")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as stage:
@@ -983,6 +1155,9 @@ def main(argv: list[str] | None = None) -> int:
     view.add_argument("--budget-mb", type=budget_megabytes, default=DEFAULT_BUDGET_MB,
                       help="largest page to write, in MB (10^6 bytes); raw samples are embedded only "
                            "if they fit (default: %(default)s)")
+    view.add_argument("--compare", type=Path, metavar="INPUT",
+                      help="a second recording, drawn dashed over the first on elapsed time; "
+                           "the budget is split between the two")
     export.add_argument("--output", type=Path, required=True)
     export.add_argument("--start", type=float, help="start of analysis window in elapsed seconds")
     export.add_argument("--end", type=float, help="end of analysis window in elapsed seconds")
@@ -1007,7 +1182,14 @@ def main(argv: list[str] | None = None) -> int:
             destination = protected_destination(args.input, args.output)
             result = {"output": str(destination)}
             if args.command == "view":
-                result["page"] = write_view(data, destination, args.budget_mb)
+                other = None
+                if args.compare is not None:
+                    stage = "import comparison recording"
+                    other = load_bundle(args.compare)
+                    stage = "create viewer"
+                    protected_destination(args.compare, args.output)
+                    notices = [f"Run B: {warning}" for warning in other["warnings"]]
+                result["page"] = write_view(data, destination, args.budget_mb, other)
             else:
                 notices = publish_export(data, destination, args.start, args.end, args.speed_unit, args.keep)
     except (OSError, ValueError, OverflowError, RuntimeError, csv.Error, sqlite3.Error) as error:

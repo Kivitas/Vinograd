@@ -278,7 +278,51 @@ async function keyboard(browser, page, label) {
   await tab.waitForTimeout(2500);
   spoken = await tab.evaluate(() => window.__spoken);
   check(spoken.length <= 1, label + `: ${spoken.length} announcements in 2.5 s of playback`);
+  await reviewFeatures(tab, label, tabTo, press);
   await close(tab, label + " keyboard");
+}
+
+// Layout export and import, chart order, and data quality links, all from the keyboard.
+async function reviewFeatures(tab, label, tabTo, press) {
+  const order = () => tab.evaluate(() => [...document.querySelectorAll("#chart-list article:not([hidden]) h3")]
+    .map(node => node.textContent));
+  const status = () => tab.evaluate(() => document.getElementById("layout-status").textContent);
+  await tabTo(tab, "#reset");
+  await press("Enter");
+  const initial = await order();
+
+  await tabTo(tab, "#chart-list article button[aria-label$=' down']");
+  await press("Enter");
+  const moved = await order();
+  check(moved[0] === initial[1] && moved[1] === initial[0], label + ": Move down did not reorder " + moved.slice(0, 2));
+  check(await tab.evaluate(() => /^Move .* chart down$/.test(document.activeElement.getAttribute("aria-label"))),
+    label + ": focus lost after moving a chart");
+  check(/moved to position 2 of/.test(await status()), label + ": no message after moving a chart");
+
+  await tabTo(tab, "#layout-export");
+  const [download] = await Promise.all([tab.waitForEvent("download"), press("Enter")]);
+  const exported = fs.readFileSync(await download.path(), "utf8");
+  check(download.suggestedFilename() === "vinograd-layout.json" && JSON.parse(exported).version === 1,
+    label + ": layout export");
+
+  const choose = async content => {
+    await tabTo(tab, "#layout-file");
+    const [chooser] = await Promise.all([tab.waitForEvent("filechooser"), press("Space")]);
+    await chooser.setFiles({ name: "layout.json", mimeType: "application/json", buffer: Buffer.from(content) });
+    await tab.waitForFunction(() => /import/i.test(document.getElementById("layout-status").textContent));
+  };
+  await tabTo(tab, "#reset");
+  await press("Enter");
+  await choose('{"format":"vinograd-layout","version":99}');
+  check(/Unsupported layout version 99/.test(await status()), label + ": unknown version message " + await status());
+  check(String(await order()) === String(initial), label + ": a refused layout changed the page");
+  await choose(exported);
+  check(String(await order()) === String(moved), label + ": import did not restore the chart order");
+
+  await tabTo(tab, "#quality-rows a");
+  await press("Enter");
+  check(await tab.evaluate(() => document.activeElement.id === "timeline-section" && location.hash.startsWith("#t0=")),
+    label + ": data quality link");
 }
 
 async function preferences(browser, page, label) {

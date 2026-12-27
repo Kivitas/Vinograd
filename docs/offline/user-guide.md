@@ -43,9 +43,66 @@ Options (from `view --help`):
 |---|---|
 | `input` | bundle directory, `manifest.json` or legacy CSV |
 | `--output OUTPUT` | required; the HTML file to write |
+| `--compare INPUT` | a second recording (same forms as `input`), drawn dashed over the first. See [Comparing two runs](#comparing-two-runs). |
 | `--budget-mb BUDGET_MB` | largest page to write, in MB (10^6 bytes). Raw samples are embedded only if they fit. Default `16.0`. Must be a finite number above zero. |
 
 Open the written file directly in a browser. The command prints a JSON summary with `page_bytes`, `budget_bytes`, `raw_embedded` and the `levels` in the page.
+
+### Saved layouts
+
+A layout is the set of shown charts, their order and the time window. Choose charts under **Visible channels** and reorder them with the **↑** and **↓** buttons on each chart. **Reset view** restores the default charts and order.
+
+**Export layout** downloads `vinograd-layout.json`. **Import layout** reads such a file back:
+
+```json
+{
+  "format": "vinograd-layout",
+  "version": 1,
+  "channels": [{"key": "altitude_m", "shown": true}, {"key": "roll_deg", "shown": false}],
+  "window": {"start_s": 0, "end_s": 4}
+}
+```
+
+The file is checked strictly. Another `version`, a missing or unknown field, a repeated channel, a window that ends before it starts, or a file over 64 KiB is refused with a message on the page, and nothing changes. Channels the recording does not have are reported and skipped. A window is clipped to the recording; if it lies wholly outside, the full recording is shown.
+
+The page also keeps the last layout in the browser's `localStorage` and restores it next time. The time window is restored only for the recording it was chosen on. Browsers may block storage for local files; the page then works the same without it. Browsers can share this storage between local pages, so another review page may see your chart choice.
+
+### Deep links
+
+The page keeps the time window, cursor and shown channels in the address bar, without adding history entries:
+
+```text
+review.html#t0=0.5&t1=3.5&c=1.5&ch=altitude_m,roll_deg
+```
+
+`t0`, `t1` and `c` are elapsed seconds; `ch` is a comma-separated list of channel keys. Opening such a link restores that view, over any stored layout. Times are clipped to the recording, `t0` and `t1` apply only as a pair, and unknown keys and anything that is not a number are ignored. Nothing else in the URL is read.
+
+### Data quality
+
+The **Data quality** table is computed by the generator from every raw sample, whatever the page's downsampling level:
+
+| Column | Meaning |
+|---|---|
+| Samples | records where the channel has a usable value |
+| Missing or NaN | records where it is blank, not finite or outside the schema bounds |
+| Sequence gaps | neighbouring records whose `seq` numbers are not consecutive |
+| Longest gap | the gap spanning the most time, and the sequence numbers skipped |
+| Timestamp regressions / duplicates | timestamps that go backwards or repeat. The importer refuses such files, so a loaded recording shows `0 / 0`. |
+| Effective rate | (samples − 1) divided by the time from the first to the last usable sample |
+| Interval jitter | standard deviation of the intervals between consecutive usable samples, gaps included |
+
+Sequence and timestamp figures belong to whole records, so they are the same for every channel. Each problem is a link: it shows the channel, zooms to the problem and moves the cursor there.
+
+### Comparing two runs
+
+```bash
+python3 tools/vinograd_offline.py view examples/offline --compare tests/fixtures/bundles/telemetry-only \
+    --output build/offline-demo/compare.html
+```
+
+The two runs are aligned on elapsed time from their own first sample. Each chart draws run A solid and run B dashed, the **Run comparison** table gives each channel's differences (B minus A) over the full recordings, and the data quality table lists both runs. Events, status messages, the map, gap hatching, the recording summary and the report settings show run A only.
+
+Both runs are downsampled in the same way. The page budget, less the viewer itself, is split equally between them, so a run can lose its raw samples in a comparison although it would keep them alone.
 
 ### Keyboard and accessibility
 
@@ -61,7 +118,7 @@ The first Tab stop is a link that skips to the timeline. Every control works fro
 
 The **Zoom in**, **Zoom out**, **Earlier** and **Later** buttons do the same for the time window with a pointer. The text alternative for each chart is its range line and value, with the **Recording summary** and **Nearest telemetry sample** tables.
 
-The automated checks are in `tests/test_offline_accessibility.py`. They run [axe-core](../../tools/offline_review/vendor/README.md) (vendored, used only by the test) and a keyboard-only walkthrough in Chromium on the demo page and on a page of 100,000 rows:
+The automated checks are in `tests/test_offline_accessibility.py`. They run [axe-core](../../tools/offline_review/vendor/README.md) (vendored, used only by the test) and a keyboard-only walkthrough in Chromium on the demo page, on a page of 100,000 rows and on a comparison page:
 
 ```bash
 python3 -m pytest tests/test_offline_accessibility.py
