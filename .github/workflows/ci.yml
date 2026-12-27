@@ -162,6 +162,10 @@ jobs:
       - name: Python lint (ruff, mypy --strict on offline modules)
         run: make lint
 
+      - name: Markdown links
+        if: ${{ !cancelled() }}
+        run: make linkcheck
+
       - name: Rust lint (clippy -D warnings, rustfmt)
         if: ${{ !cancelled() }}
         run: make rust-lint

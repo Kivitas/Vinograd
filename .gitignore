@@ -18,3 +18,5 @@ firmware-core/rust-guard/target/
 maps/
 .claude/worktrees/
 .coverage
+.pytest_cache/
+.hypothesis/

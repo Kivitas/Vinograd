@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote
 
-SKIP_DIRS = frozenset({".git", ".claude", "build", "node_modules"})
+SKIP_DIRS = frozenset({".git", ".claude", "build", "node_modules", ".pytest_cache", ".hypothesis", ".venv"})
 
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
