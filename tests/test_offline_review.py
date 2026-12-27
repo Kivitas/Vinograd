@@ -545,6 +545,80 @@ class OfflineReviewTest(unittest.TestCase):
         html = review.render_view(review.load_bundle(ROOT / "examples" / "offline"))
         self.assertLessEqual(len(html.encode("utf-8")), DEMO_BUDGET_BYTES)
 
+    def embedded(self, html):
+        return json.loads(next(body for attrs, body in SCRIPT_BLOCK.findall(html) if "application/json" in attrs))
+
+    def test_small_page_embeds_raw_samples_and_raw_summaries(self):
+        data = review.load_bundle(self.recording)
+        html, info = review.build_view(data)
+        self.assertEqual((info["raw_embedded"], info["levels"]), (True, [{"method": "raw", "bins": None}]))
+        page = self.embedded(html)
+        self.assertEqual(page["page_version"], 2)
+        self.assertEqual(page["timeline"], {"t": [0, 1, 3, 4], "sequences": [1, 2, 4, 5], "gaps": [2]})
+        self.assertEqual(page["gap_spans"], [[1, 3]])
+        self.assertEqual((page["records"], page["start_s"], page["end_s"]), (4, 0, 4))
+        exported = review.build_report(data, None, None, "m/s")["channels"]
+        for channel, row in zip(page["channels"], exported, strict=True):
+            self.assertEqual(channel["summary"], {key: row[key] for key in review.SUMMARY_KEYS})
+        thrust = next(channel for channel in page["channels"] if channel["key"] == "thrust_n")
+        self.assertEqual(thrust["levels"], [{"v": [0.0, None, 12.0, 0.0]}])
+        self.assertEqual((thrust["summary"]["max"], thrust["summary"]["max_time_s"]), (12.0, 3))
+
+    def write_long_recording(self, rows):
+        lines = ["timestamp_us,seq,altitude_m,thrust_n,mass_kg"]
+        for index in range(rows):
+            seq = index + (10 if index >= rows // 2 else 0)
+            thrust = "" if rows // 4 <= index < rows // 4 + 50 else f"{1000 + (index * 7919) % 997:.1f}"
+            lines.append(f"{1_000_000 + index * 10_000},{seq},{(index * 104729) % 5003 / 10:.1f},{thrust},2")
+        self.telemetry.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def test_budget_decides_whether_raw_samples_are_embedded(self):
+        rows = 20_000
+        self.write_long_recording(rows)
+        default = self.root / "default.html"
+        code, stdout, stderr = self.cli("view", str(self.recording), "--output", str(default))
+        self.assertEqual((code, stderr), (0, ""))
+        info = json.loads(stdout)["page"]
+        self.assertTrue(info["raw_embedded"])
+        self.assertEqual(info["levels"], [{"method": "m4", "bins": 2000}, {"method": "raw", "bins": None}])
+        self.assertEqual(info["page_bytes"], default.stat().st_size)
+
+        reduced = self.root / "reduced.html"
+        code, stdout, _ = self.cli("view", str(self.recording), "--output", str(reduced), "--budget-mb", "0.6")
+        self.assertEqual(code, 0)
+        info = json.loads(stdout)["page"]
+        self.assertFalse(info["raw_embedded"])
+        self.assertLessEqual(reduced.stat().st_size, 600_000)
+        page = self.embedded(reduced.read_text(encoding="utf-8"))
+        self.assertIsNone(page["timeline"])
+        self.assertEqual(page["records"], rows)
+        self.assertEqual(len(page["gap_spans"]), 1)
+        data = review.load_bundle(self.recording)
+        thrust = next(channel for channel in page["channels"] if channel["key"] == "thrust_n")
+        raw = next(channel["samples"] for channel in data["channels"] if channel["key"] == "thrust_n")
+        valid = [value for value in raw if value is not None]
+        self.assertEqual((thrust["summary"]["valid"], thrust["summary"]["missing"]), (rows - 50, 50))
+        self.assertEqual(thrust["summary"]["max"], max(valid))
+        level = thrust["levels"][0]
+        # Two breaks: the missing run and the sequence gap. No kept point is a missing value.
+        self.assertEqual(len(level["gaps"]), 2)
+        self.assertNotIn(None, level["v"])
+        self.assertEqual(page["notes"], [])
+
+    def test_page_over_budget_is_written_with_a_note(self):
+        self.write_long_recording(20_000)
+        html, info = review.build_view(review.load_bundle(self.recording), budget_mb=0.05)
+        self.assertFalse(info["raw_embedded"])
+        self.assertGreater(info["page_bytes"], info["budget_bytes"])
+        self.assertIn("over the 0.05 MB budget", self.embedded(html)["notes"][0])
+
+    def test_invalid_budget_is_rejected(self):
+        for value in ("0", "-1", "nan", "inf"):
+            with self.subTest(value=value), self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+                review.main(["view", str(self.recording), "--output", str(self.root / "x.html"), "--budget-mb", value])
+        with self.assertRaises(review.ReviewError):
+            review.build_view(review.load_bundle(self.recording), budget_mb=0)
+
     def test_browser_enforces_csp_and_draws_charts(self):
         runtime = node_playwright()
         if runtime is None:

@@ -1,6 +1,7 @@
 # ADR 0001 — Offline viewer data pipeline: export-time downsampling and a size budget
 
-- Status: Accepted. One item is still open: the bin multiplier (see "Open item").
+- Status: Accepted. The bin-multiplier item is resolved: M4 at 1 × bins (see "Bin multiplier").
+  Implemented in PR 7 (`tools/downsample.py`, `tools/vinograd_offline.py`, `viewer.html`).
 - Date: 2026-12-27
 - Scope: `tools/vinograd_offline.py view`, `tools/offline_review/viewer.html`. This ADR comes before
   the viewer is split into TypeScript modules (PR 6), so that the split is built around the data
@@ -104,8 +105,10 @@ What the numbers say:
    threshold, and the generator decides which data the page receives. This is the export-time
    pyramid from E12. The in-browser per-column bucketing stays, and it now runs on data that is
    already reduced.
-2. **Algorithm and bins.** Each level is reduced with **MinMaxLTTB** (min/max preselection, ratio
-   4, then LTTB), as E10 recommends. The bin count is `ceil(chart CSS width × devicePixelRatio)`.
+2. **Algorithm and bins.** E10 recommends **MinMaxLTTB** (min/max preselection, ratio 4, then
+   LTTB). Its acceptance test failed at 1 × and 2 × bins, so, as planned below, each level is
+   reduced with **M4 at 1 × bins** (see "Bin multiplier"). MinMaxLTTB stays in
+   `tools/downsample.py` for comparison. The bin count is `ceil(chart CSS width × devicePixelRatio)`.
    The design point is 1000 CSS px × DPR 2 = **2000 bins**. Today the widest chart is 652 CSS px
    in a 1280 px viewport, and about 800 px at the layout's 1460 px maximum. The viewer chooses the level
    from `canvas width × devicePixelRatio` whenever it resizes or zooms. The levels are a full-range
@@ -126,7 +129,7 @@ What the numbers say:
    and the style are hashed after the page is assembled, and the policy is the first element in
    `<head>`. See `render_view` in `tools/vinograd_offline.py`.
 
-### Open item: bin multiplier
+### Bin multiplier (resolved in PR 7)
 
 E10's acceptance rule is a measured pixel error, not a judgement call. MinMaxLTTB at 1 × bins
 does not reach the ≤ 5% figure that E10 uses as its reference point (min/max 5.6%, M4 0%) on noisy
@@ -138,6 +141,79 @@ about 0.66 MB for ten channels per level. If 2 × bins is still not enough, use 
 has zero error and costs about 1.3 MB per level. Changing the algorithm is a one-line choice and
 does not change this ADR's structure.
 
+**Result.** `tests/test_downsample.py::PixelMismatchAcceptanceTest` applies that rule on every
+`make py-test`. It uses the spike's channels at 10^5 rows, 2000 columns, a 200 px raster and the
+metric above (one covered span per column), with `tools/downsample.py` as the implementation.
+The test fails if `PAGE_METHOD` / `PAGE_MULTIPLIER` in `tools/vinograd_offline.py` is not the first
+candidate within 5%.
+
+| Method at 2000 columns | `altitude_m` | `gyro_z` | `mass_kg` | Points per channel |
+| --- | ---: | ---: | ---: | ---: |
+| MinMaxLTTB, 1 × bins | 17.6% | 30.4% | 20.9% | 2,000 |
+| MinMaxLTTB, 2 × bins | 7.3% | 12.5% | 9.3% | 4,000 |
+| **M4, 1 × bins (chosen)** | **0.0%** | **0.0%** | **0.0%** | ≈ 7,830 |
+
+The MinMaxLTTB preselection here uses equal-time buckets instead of the spike's equal-count
+buckets. The figures are within 1.5 points of the spike's. At 1 × bins MinMaxLTTB also
+dropped the global maximum of `gyro_z`.
+
+**Chosen: M4, 1 × bins** (`PAGE_METHOD = "m4"`, `PAGE_MULTIPLIER = 1`). The columns are spread over
+the whole recording, `round((t - t0) × (bins - 1) / duration)`, the same mapping the raster uses.
+So a level is pixel-exact at its own column count and keeps every column's extremes.
+
+## Implementation (PR 7)
+
+- **`tools/downsample.py`** is standard library only. It returns indices, so a level holds only
+  recorded samples at their recorded times. Time must be finite and strictly increasing, or it
+  raises `ReviewError`. A missing or NaN value, or a caller-supplied break (a `seq`
+  discontinuity), ends a segment. Each segment is reduced on its own, and `gaps` lists where the
+  line must break, so no line crosses a gap. If n ≤ n_out, every point is returned. A single point
+  and an all-equal series come back as they are.
+- **Page data** (`page_version` 2, `build_view` in `tools/vinograd_offline.py`):
+  - `levels` describes each level, coarsest first: `{method, bins, points}`.
+  - Every channel has `levels[k] = {t, v, gaps}` and a `summary`.
+  - Reduced levels use 2000, 8000, 32000 … columns (× 4 per step). A level is built only while it
+    would hold fewer points than the raw series.
+  - Level `raw` is `{v}` only. It shares `timeline = {t, sequences, gaps}`, so ten channels do not
+    repeat the time array. `timeline` is `null` when raw is not embedded.
+  - `gap_spans` lists every `seq` gap as `[t_before, t_after]`, for shading.
+- **Budget** (`view --budget-mb`, default 16; MB = 10^6 bytes). The page always carries the
+  coarsest reduced level. Raw is then added if the whole page stays within budget. If raw does not
+  fit, finer levels are added while they fit. A page whose coarsest level alone is over budget is
+  still written, and it says so in a note. The demo page is 53 KB, raw only, and
+  `test_demo_page_fits_size_budget` enforces the 2 MB limit.
+- **Summaries** (valid, missing, min, max, mean, and the min and max times) come from `summarize()`
+  over raw samples, the same function `export` uses. The viewer shows them in a new "Recording
+  summary" table, and uses them for the chart text and y range of the full recording.
+  - For a zoomed window with raw embedded, the viewer computes exact values from the raw samples.
+  - Without raw, the zoomed figures are labelled as kept samples of the reduced level, which are
+    approximate.
+  - E11 test: `SummaryFromRawTest` builds a series whose maximum MinMaxLTTB drops. It asserts that
+    the level's maximum differs from the raw maximum and that `summary.max` equals it.
+- **Viewer level choice**: the coarsest level with `bins × (window / duration) ≥ canvas CSS width
+  × min(devicePixelRatio, 2)`, otherwise the finest. Each chart says which level it is drawn from.
+- **Nearest-sample table** shows the finest embedded level. With raw embedded, that is the
+  recorded sample, its sequence and its timestamp. Without raw, the caption says the values are
+  the nearest kept samples of that level, and each value shows its time.
+- **CSP** is unchanged. The data stays in the unhashed JSON block, the hashed script and style are
+  hashed after assembly, and the template still has no inline handlers or styles.
+
+Measured after PR 7. Same container, Chromium headless, 1280×900, DPR 1, `file://`, median of 3.
+Page-build time excludes CSV import.
+
+| Case | HTML before → after | Levels in page | Build (s) | First plot before → after (ms) | Redraw before → after (ms) |
+| --- | ---: | --- | ---: | ---: | ---: |
+| demo (7 rows) | 45 KB → 53 KB | raw | < 0.1 | 69 → 72 | 7 → 8 |
+| 100,000 rows | 12.44 MB → 11.16 MB | M4 2000 + raw | 1.2 | 553 → 375 | 74 → 34 |
+| 1,000,000 rows | 126 MB → 6.58 MB | M4 2000 + M4 8000 | 7–11 | 2,122 (spike) → 359 | 378 (spike) → 35 |
+
+At 10^6 rows the M4 32000 level (about 21 MB more) does not fit in 16 MB. A window narrower than
+about a quarter of the recording is therefore drawn from M4 8000, at fewer columns than device
+pixels. `tests/test_downsample.py::LargePageTest` builds a 10^6-row page in memory (ten channels,
+a sequence gap and missing runs). It asserts that the page is within 16 MB, that every kept point
+is a recorded sample, and that no line crosses a gap. When Node Playwright is available, it also
+checks that the page draws every visible chart before and after zooming, with no CSP violations.
+
 ## Consequences
 
 - **The modularization starts with the pyramid.** The TypeScript split must start with a data
@@ -148,9 +224,10 @@ does not change this ADR's structure.
   cannot reproduce them exactly. This puts E11 into practice: a test must show that a maximum
   which reduction drops still appears in the summary.
 - **The nearest-sample table** must say which level it shows, or show a raw window embedded
-  around each event. The bundle stays the source of truth, and `export` keeps reading raw samples.
+  around each event. PR 7 does the former. The bundle stays the source of truth, and `export` keeps reading raw samples.
 - **The importer must stop holding all samples as Python objects** before it can go past about
-  10^6 rows. 1.26 GB at 10^6 rows means it should stream into `array('d')` columns, or reduce in
+  10^6 rows. This is still open after PR 7: importing 10^6 rows takes 8–11 s and about 0.8 GB peak
+  RSS, and building the page adds 7–11 s. 1.26 GB at 10^6 rows means it should stream into `array('d')` columns, or reduce in
   one pass while reading. 10^7 rows is out of scope until then.
 - **Benchmarks.** `make offline-bench` and the spike gate on first draw and page size, not on
   wall-clock regressions between runs (E12). First draw for reduced pages should stay roughly

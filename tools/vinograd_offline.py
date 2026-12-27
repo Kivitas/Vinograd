@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import base64
 from bisect import bisect_left, bisect_right
+from collections.abc import Iterator
 import csv
 from datetime import UTC, datetime, timedelta
 import hashlib
@@ -34,6 +35,8 @@ import tempfile
 import textwrap
 from typing import Any
 
+import downsample
+from downsample import ReviewError as ReviewError  # defined there so downsample.py stands alone
 from report import REPORT_SCHEMA, validate_schema, write_pdf_lines
 
 
@@ -55,10 +58,6 @@ CHANNELS = (
     ("thrust_n", "Simulated thrust"),
     ("mass_kg", "Modeled total mass"),
 )
-
-
-class ReviewError(ValueError):
-    """An invalid bundle or unsupported review request."""
 
 
 def read_json(path: Path) -> Any:
@@ -397,8 +396,8 @@ def content_security_policy(page: str) -> str:
     ])
 
 
-def render_view(data: dict[str, Any]) -> str:
-    """Return the standalone review page with embedded data and a hash-based CSP."""
+def checked_template() -> str:
+    """Read the viewer template and refuse one that would need a weaker CSP."""
     template = TEMPLATE.read_text(encoding="utf-8")
     for marker in (DATA_MARKER, CSP_MARKER):
         if template.count(marker) != 1:
@@ -414,20 +413,185 @@ def render_view(data: dict[str, Any]) -> str:
     csp_meta = ("meta", [("http-equiv", "Content-Security-Policy"), ("content", CSP_MARKER)])
     if [tag for tag, _ in audit.tags[:2]] != ["html", "head"] or audit.tags[2:3] != [csp_meta]:
         raise ReviewError("the CSP meta element must be the first element in <head>")
+    return template
 
+
+def assemble_page(template: str, page: dict[str, Any]) -> str:
     # Hash the final script and style text, after the data has been inserted.
-    page = template.replace(DATA_MARKER, embed_json(data))
-    return page.replace(CSP_MARKER, content_security_policy(page))
+    html = template.replace(DATA_MARKER, embed_json(page))
+    return html.replace(CSP_MARKER, content_security_policy(html))
 
 
-def write_view(data: dict[str, Any], output: Path) -> None:
-    page = render_view(data).encode("utf-8")
+# Page data (ADR 0001). The generator decides what the browser receives: per-channel
+# {t, v, gaps} arrays at one or more reduced levels, and the raw samples (level "raw") only
+# when the whole page then stays within the size budget. Summaries come from raw samples.
+PAGE_VERSION = 2
+MEGABYTE = 1_000_000
+DEFAULT_BUDGET_MB = 16.0  # real recordings; the demo page must stay within 2 MB (tests enforce it)
+# ADR 0001 acceptance: at 2000 columns on a 10^5-row noisy channel, MinMaxLTTB differs from the
+# full trace on 17-30% of line pixels at 1x bins and 7-13% at 2x bins, over the 5% limit, so the
+# page uses M4 at 1x bins (0% mismatch, at most 4 points per column).
+PAGE_METHOD = "m4"
+PAGE_MULTIPLIER = 1
+LEVEL_STEP = 4  # each finer level has 4 x the columns of the one before it
+SUMMARY_KEYS = ("valid", "missing", "min", "min_time_s", "max", "max_time_s", "mean")
+
+
+def points_per_bin(method: str) -> int:
+    return 4 if method == "m4" else 1
+
+
+Level = tuple[dict[str, Any], list[dict[str, Any]]]  # (description, per-channel {t, v, gaps})
+
+
+def reduced_levels(data: dict[str, Any], method: str, multiplier: int) -> Iterator[Level]:
+    """Yield reduced levels, coarsest first, while a level would hold fewer points than raw."""
+    times = data["times"]
+    breaks = [index for index, gap in enumerate(data["gaps"]) if gap]
+    downsample.check_times(times)
+    runs = [downsample.segments(times, channel["samples"], breaks, checked=True) for channel in data["channels"]]
+    bins = downsample.DESIGN_BINS
+    while bins * multiplier * points_per_bin(method) < len(times):
+        # Every channel shares the timeline, so the column of each time is worked out once.
+        column_of = downsample.column_index(times, bins * multiplier) if method == "m4" else None
+        channels = []
+        for channel, channel_runs in zip(data["channels"], runs, strict=True):
+            samples = channel["samples"]
+            reduction = downsample.reduce(
+                times, samples, bins, method, multiplier, runs=channel_runs, column_of=column_of,
+            )
+            channels.append({
+                "t": [times[index] for index in reduction.indices],
+                "v": [samples[index] for index in reduction.indices],
+                "gaps": reduction.gaps,
+            })
+        yield {"method": method, "bins": bins, "multiplier": multiplier}, channels
+        bins *= LEVEL_STEP
+
+
+def page_data(
+    data: dict[str, Any], levels: list[Level], raw: bool,
+    summaries: list[dict[str, Any]], notes: list[str],
+) -> dict[str, Any]:
+    times = data["times"]
+    descriptions = [{**info, "points": sum(len(channel["t"]) for channel in channels)}
+                    for info, channels in levels]
+    if raw:
+        descriptions.append({"method": "raw", "bins": None, "multiplier": None,
+                             "points": sum(len(channel["samples"]) for channel in data["channels"])})
+    channels = []
+    for position, (channel, summary) in enumerate(zip(data["channels"], summaries, strict=True)):
+        channel_levels = [level_channels[position] for _, level_channels in levels]
+        if raw:
+            # Raw samples share the page timeline's t and gaps; null marks a missing value.
+            channel_levels.append({"v": channel["samples"]})
+        channels.append({
+            "key": channel["key"], "label": channel["label"], "unit": channel["unit"],
+            "summary": {key: summary[key] for key in SUMMARY_KEYS},
+            "levels": channel_levels,
+        })
+    return {
+        "page_version": PAGE_VERSION,
+        "title": data["title"],
+        "provenance": data["provenance"],
+        "track_attribution": data["track_attribution"],
+        "telemetry_schema": data["telemetry_schema"],
+        "bundle_version": data["bundle_version"],
+        "origin_us": data["origin_us"],
+        "records": len(times),
+        "start_s": times[0],
+        "end_s": times[-1],
+        "gap_spans": [[times[index - 1], times[index]] for index, gap in enumerate(data["gaps"]) if gap],
+        "timeline": {
+            "t": times, "sequences": data["sequences"],
+            "gaps": [index for index, gap in enumerate(data["gaps"]) if gap],
+        } if raw else None,
+        "levels": descriptions,
+        "channels": channels,
+        "notes": notes,
+        "warnings": data["warnings"],
+        "artifacts": data["artifacts"],
+        "events": data["events"],
+        "status": data["status"],
+        "track": data["track"],
+    }
+
+
+def raw_size_estimate(data: dict[str, Any]) -> int:
+    """Approximate bytes the raw level adds, from a prefix of every array."""
+    count = len(data["times"])
+    sample = min(count, 2000)
+    arrays = [data["times"], data["sequences"], *(channel["samples"] for channel in data["channels"])]
+    prefix = sum(len(embed_json(values[:sample])) for values in arrays)
+    return prefix * count // sample
+
+
+def build_view(
+    data: dict[str, Any], budget_mb: float = DEFAULT_BUDGET_MB, method: str = PAGE_METHOD,
+    multiplier: int = PAGE_MULTIPLIER,
+) -> tuple[str, dict[str, Any]]:
+    """Return the review page and a description of what it embeds.
+
+    The page holds the coarsest reduced level, then the raw samples if the page stays within
+    ``budget_mb``; otherwise as many finer reduced levels as fit.
+    """
+    if not (math.isfinite(budget_mb) and budget_mb > 0):
+        raise ReviewError("the page budget must be a positive number of megabytes")
+    budget = int(budget_mb * MEGABYTE)
+    template = checked_template()
+    summaries = summarize(data, None, None, "m/s")[3]
+    generator = reduced_levels(data, method, multiplier)
+    levels = [level for level in [next(generator, None)] if level is not None]
+
+    def render(raw: bool, notes: tuple[str, ...] = ()) -> str:
+        return assemble_page(template, page_data(data, levels, raw, summaries, list(notes)))
+
+    if not levels:
+        page, raw = render(True), True
+    else:
+        page, raw = render(False), False
+        if len(page.encode("utf-8")) + raw_size_estimate(data) <= budget * 1.1:
+            with_raw = render(True)
+            if len(with_raw.encode("utf-8")) <= budget:
+                page, raw = with_raw, True
+        while not raw and len(page.encode("utf-8")) <= budget:
+            finer = next(generator, None)
+            if finer is None:
+                break
+            levels.append(finer)
+            candidate = render(False)
+            if len(candidate.encode("utf-8")) > budget:
+                levels.pop()
+                break
+            page = candidate
+    size = len(page.encode("utf-8"))
+    if size > budget:
+        page = render(raw, (f"This page is {size / MEGABYTE:.1f} MB, over the {budget_mb:g} MB budget.",))
+        size = len(page.encode("utf-8"))
+    return page, {
+        "page_bytes": size,
+        "budget_bytes": budget,
+        "raw_embedded": raw,
+        "levels": [{"method": info["method"], "bins": info["bins"]} for info, _ in levels]
+        + ([{"method": "raw", "bins": None}] if raw else []),
+    }
+
+
+def render_view(data: dict[str, Any], budget_mb: float = DEFAULT_BUDGET_MB) -> str:
+    """Return the standalone review page with embedded data and a hash-based CSP."""
+    return build_view(data, budget_mb)[0]
+
+
+def write_view(data: dict[str, Any], output: Path, budget_mb: float = DEFAULT_BUDGET_MB) -> dict[str, Any]:
+    html, info = build_view(data, budget_mb)
+    page = html.encode("utf-8")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as stage:
         draft = Path(stage) / output.name
         # Write bytes so no newline translation can change the hashed script text.
         draft.write_bytes(page)
         draft.replace(output)
+    return info
 
 
 def summarize(
@@ -456,7 +620,8 @@ def summarize(
             "min_time_s": times[minimum] if minimum is not None else None,
             "max": values[maximum] * scale if maximum is not None else None,
             "max_time_s": times[maximum] if maximum is not None else None,
-            "mean": statistics.fmean(values[index] for index in indices) * scale if indices else None,
+            # A list, not a generator, lets fmean use len() instead of counting: same value, faster.
+            "mean": statistics.fmean([values[index] for index in indices]) * scale if indices else None,
         })
     return start, end, stop - first, metrics
 
@@ -749,6 +914,13 @@ def keep_count(value: str) -> int:
     return number
 
 
+def budget_megabytes(value: str) -> float:
+    number = float(value)
+    if not (math.isfinite(number) and number > 0):
+        raise argparse.ArgumentTypeError("must be a positive number")
+    return number
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -758,6 +930,9 @@ def main(argv: list[str] | None = None) -> int:
     for command in (view, export, ingest):
         command.add_argument("input", type=Path, help="bundle directory, manifest.json or legacy CSV")
     view.add_argument("--output", type=Path, required=True)
+    view.add_argument("--budget-mb", type=budget_megabytes, default=DEFAULT_BUDGET_MB,
+                      help="largest page to write, in MB (10^6 bytes); raw samples are embedded only "
+                           "if they fit (default: %(default)s)")
     export.add_argument("--output", type=Path, required=True)
     export.add_argument("--start", type=float, help="start of analysis window in elapsed seconds")
     export.add_argument("--end", type=float, help="end of analysis window in elapsed seconds")
@@ -768,6 +943,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     stage = "import recording"
     notices: list[str] = []
+    result: dict[str, Any]
     try:
         data = load_bundle(args.input)
         if args.command == "import":
@@ -779,11 +955,11 @@ def main(argv: list[str] | None = None) -> int:
         else:
             stage = "create viewer" if args.command == "view" else "export report"
             destination = protected_destination(args.input, args.output)
+            result = {"output": str(destination)}
             if args.command == "view":
-                write_view(data, destination)
+                result["page"] = write_view(data, destination, args.budget_mb)
             else:
                 notices = publish_export(data, destination, args.start, args.end, args.speed_unit, args.keep)
-            result = {"output": str(destination)}
     except (OSError, ValueError, OverflowError, RuntimeError, csv.Error, sqlite3.Error) as error:
         print(f"vinograd offline: {stage}: {error}", file=sys.stderr)
         return 1

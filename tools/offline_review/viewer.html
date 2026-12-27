@@ -142,10 +142,21 @@ dd { margin: 0; color: var(--muted); }
           <summary>Visible channels</summary>
           <fieldset id="channel-picker" class="controls subsection"></fieldset>
         </details>
+        <p id="level-note" class="subsection muted"></p>
         <div id="chart-list"></div>
         <p id="no-charts" class="subsection muted" hidden>Select a channel to display its recorded trace.</p>
         <p id="unavailable-fields" class="subsection muted" hidden></p>
         <p class="subsection muted">Wrapped angles break at their recorded boundary. Angular rates describe recorded motion in degrees per second.</p>
+      </section>
+      <section class="panel" aria-labelledby="summary-heading">
+        <h2 id="summary-heading">Recording summary</h2>
+        <div class="table-scroll">
+          <table>
+            <caption id="summary-caption"></caption>
+            <thead><tr><th scope="col">Channel</th><th scope="col">Valid</th><th scope="col">Missing</th><th scope="col">Minimum</th><th scope="col">Min time</th><th scope="col">Maximum</th><th scope="col">Max time</th><th scope="col">Mean</th></tr></thead>
+            <tbody id="summary-rows"></tbody>
+          </table>
+        </div>
       </section>
       <section class="panel" aria-labelledby="sample-heading">
         <h2 id="sample-heading">Nearest telemetry sample</h2>
@@ -221,8 +232,37 @@ dd { margin: 0; color: var(--muted); }
 
 const $ = id => document.getElementById(id);
 const recording = JSON.parse($("review-data").textContent);
-const times = recording.times;
+// Page data (ADR 0001): every channel carries one or more levels of {t, v, gaps}, coarsest
+// first. Level "raw" holds every recorded sample and shares recording.timeline; it is only
+// present when the generator found the page within its size budget. Summaries are computed
+// by the generator from the raw samples.
+const timeline = recording.timeline;
+const levelInfo = recording.levels;
+const rawLevel = levelInfo.findIndex(level => level.method === "raw");
+const finestLevel = levelInfo.length - 1;
+for (const channel of recording.channels) {
+  channel.levels = channel.levels.map(level => level.t
+    ? { t: level.t, v: level.v, gaps: new Set(level.gaps) }
+    : { t: timeline.t, v: level.v, gaps: new Set(timeline.gaps) });
+}
+
+function mergedTimes() {
+  // Without raw samples, the cursor steps through every kept time of the finest level.
+  const all = new Float64Array(recording.channels.reduce((sum, channel) => sum + channel.levels[finestLevel].t.length, 0));
+  let offset = 0;
+  for (const channel of recording.channels) {
+    all.set(channel.levels[finestLevel].t, offset);
+    offset += channel.levels[finestLevel].t.length;
+  }
+  all.sort();
+  const unique = [];
+  for (const time of all) if (unique.length === 0 || unique[unique.length - 1] !== time) unique.push(time);
+  return unique.length ? unique : [recording.start_s];
+}
+
+const times = timeline ? timeline.t : mergedTimes();
 const last = times.length - 1;
+const gapSpans = recording.gap_spans;
 const events = recording.events;
 const statuses = recording.status ?? [];
 const colors = {
@@ -269,8 +309,8 @@ function upperBound(items, target, timeOf = value => value) {
 }
 
 const eventTime = event => event.time;
-const allStart = times[0];
-const allEnd = times[last];
+const allStart = recording.start_s;
+const allEnd = recording.end_s;
 const charts = [];
 const state = { cursor: times[0], start: allStart, end: allEnd, playing: false };
 let previousTick;
@@ -307,9 +347,40 @@ function closestIndex(target) {
 }
 
 function inTelemetryGap(target) {
-  if (target < times[0] || target > times[last]) return true;
-  const following = lowerBound(times, target);
-  return times[following] !== target && Boolean(recording.gaps[following]);
+  if (target < allStart || target > allEnd) return true;
+  const span = gapSpans[upperBound(gapSpans, target, span => span[0]) - 1];
+  return span != null && target > span[0] && target < span[1];
+}
+
+function levelName(index) {
+  const level = levelInfo[index];
+  return level.method === "raw" ? "raw samples" : level.method.toUpperCase() + " " + level.bins + " columns";
+}
+
+function chooseLevel(pixels) {
+  // The coarsest level that still gives at least one column per device pixel in the window.
+  const fraction = allEnd > allStart ? (state.end - state.start) / (allEnd - allStart) : 1;
+  for (let index = 0; index < levelInfo.length; index++) {
+    const { bins } = levelInfo[index];
+    if (bins == null || bins * fraction >= pixels) return index;
+  }
+  return finestLevel;
+}
+
+function nearestKept(level, target) {
+  const right = lowerBound(level.t, target);
+  if (level.t.length === 0) return -1;
+  if (right === 0) return 0;
+  if (right >= level.t.length) return level.t.length - 1;
+  return target - level.t[right - 1] <= level.t[right] - target ? right - 1 : right;
+}
+
+function timestampAt(time) {
+  try {
+    return String(BigInt(recording.origin_us) + BigInt(Math.round(time * 1e6)));
+  } catch {
+    return null;
+  }
 }
 
 function displayedValue(channel, value) {
@@ -450,9 +521,15 @@ for (const channel of recording.channels) {
   nameCell.scope = "row";
   row.append(nameCell, element("td", channel.key, "num"), readout);
   $("sample-rows").append(row);
+  const summaryRow = element("tr");
+  const summaryName = element("th", channelLabel);
+  summaryName.scope = "row";
+  const summaryCells = Array.from({ length: 7 }, () => element("td", null, "num"));
+  summaryRow.append(summaryName, ...summaryCells);
+  $("summary-rows").append(summaryRow);
   card.append(heading, canvas, meta);
   $("chart-list").append(card);
-  const chart = { channel, option, card, canvas, selected, meta, readout, base: null };
+  const chart = { channel, option, card, canvas, selected, meta, readout, summaryCells, base: null };
   charts.push(chart);
   option.addEventListener("change", () => {
     chartLayoutDirty = true;
@@ -460,32 +537,56 @@ for (const channel of recording.channels) {
   });
 }
 
-function updateSummary(chart, from, to) {
-  const { channel } = chart;
+function windowLimits(channel, level, from, to) {
   let lowest = Infinity;
   let highest = -Infinity;
   let minimumAt;
   let maximumAt;
   let valid = 0;
   for (let index = from; index < to; index++) {
-    const value = displayedValue(channel, channel.samples[index]);
+    const value = displayedValue(channel, level.v[index]);
     if (value === null) continue;
     if (value < lowest) {
       lowest = value;
-      minimumAt = times[index];
+      minimumAt = level.t[index];
     }
     if (value > highest) {
       highest = value;
-      maximumAt = times[index];
+      maximumAt = level.t[index];
     }
     valid++;
   }
-  const limits = valid > 0
-    ? " · Low " + displayMeasurement(channel, lowest) + " at " + elapsed(minimumAt)
-      + " · High " + displayMeasurement(channel, highest) + " at " + elapsed(maximumAt)
+  return { lowest, highest, minimumAt, maximumAt, valid, missing: to - from - valid };
+}
+
+function updateSummary(chart, levelIndex, from, to) {
+  const { channel } = chart;
+  const full = state.start <= allStart && state.end >= allEnd;
+  let limits;
+  let source = "";
+  if (full) {
+    // The generator's summary of every recorded sample: exact even when the level is reduced.
+    const summary = channel.summary;
+    limits = {
+      lowest: displayedValue(channel, summary.min), highest: displayedValue(channel, summary.max),
+      minimumAt: summary.min_time_s, maximumAt: summary.max_time_s, valid: summary.valid, missing: summary.missing,
+    };
+  } else if (rawLevel >= 0) {
+    const level = channel.levels[rawLevel];
+    limits = windowLimits(channel, level, lowerBound(level.t, state.start), upperBound(level.t, state.end));
+  } else {
+    limits = windowLimits(channel, channel.levels[levelIndex], from, to);
+    source = " (kept samples of the reduced level; approximate)";
+  }
+  const { valid } = limits;
+  let { lowest, highest } = limits;
+  const range = valid > 0
+    ? " · Low " + displayMeasurement(channel, lowest) + " at " + elapsed(limits.minimumAt)
+      + " · High " + displayMeasurement(channel, highest) + " at " + elapsed(limits.maximumAt)
     : " · Unavailable in this window";
-  chart.meta.textContent = channel.key + " · " + valid + " valid · " + (to - from - valid) + " missing" + limits;
-  if (valid === 0) return [0, 1];
+  const counts = full || rawLevel >= 0 ? " · " + valid + " valid · " + limits.missing + " missing" : " · " + valid + " kept";
+  chart.meta.textContent = channel.key + counts + range + source + " · Drawn from " + levelName(levelIndex);
+  if (valid === 0 || lowest == null) return [0, 1];
   if (channel.key === "vertical_speed_mps") {
     lowest = Math.min(lowest, 0);
     highest = Math.max(highest, 0);
@@ -499,7 +600,7 @@ function updateSummary(chart, from, to) {
 
 const wrappedChannels = new Set(["heading_deg", "yaw_deg", "roll_deg"]);
 
-function tracePath(context, channel, x, y, from, to) {
+function tracePath(context, channel, level, x, y, from, to) {
   // Keep the first, minimum, maximum, and last plotted samples in each pixel column.
   const wrapped = wrappedChannels.has(channel.key);
   let connected = false;
@@ -525,15 +626,15 @@ function tracePath(context, channel, x, y, from, to) {
 
   context.beginPath();
   for (let index = from; index < to; index++) {
-    const value = displayedValue(channel, channel.samples[index]);
-    if (recording.gaps[index] || value === null || (wrapped && previous != null && Math.abs(previous - value) > 180)) {
+    const value = displayedValue(channel, level.v[index]);
+    if (level.gaps.has(index) || value === null || (wrapped && previous != null && Math.abs(previous - value) > 180)) {
       commitBucket();
       connected = false;
       projected = null;
     }
     previous = value;
     if (value === null) continue;
-    const point = { index, x: x(times[index]), y: y(value) };
+    const point = { index, x: x(level.t[index]), y: y(value) };
     const column = Math.round(point.x);
     if (column !== projected) {
       commitBucket();
@@ -555,8 +656,13 @@ function tracePath(context, channel, x, y, from, to) {
   context.lineWidth = 1;
 }
 
-function buildChart(chart, from, to) {
+function buildChart(chart) {
   const { width, height } = chart.canvas.getBoundingClientRect();
+  const levelIndex = chooseLevel(Math.max(1, width) * Math.min(window.devicePixelRatio || 1, 2));
+  const level = chart.channel.levels[levelIndex];
+  const from = lowerBound(level.t, state.start);
+  const to = upperBound(level.t, state.end);
+  chart.level = levelIndex;
   const base = chart.base ?? document.createElement("canvas");
   base.width = Math.max(1, Math.round(width));
   base.height = Math.max(1, Math.round(height));
@@ -570,7 +676,7 @@ function buildChart(chart, from, to) {
   const length = state.end - state.start;
   const x = time => length ? left + (time - state.start) / length * (right - left) : (left + right) / 2;
   chart.x = x;
-  const [lowest, highest] = updateSummary(chart, from, to);
+  const [lowest, highest] = updateSummary(chart, levelIndex, from, to);
   const y = value => bottom - (value - lowest) / (highest - lowest) * (bottom - top);
   const yTicks = [lowest, highest];
   if (chart.channel.key === "vertical_speed_mps" && lowest < 0 && highest > 0) yTicks.push(0);
@@ -591,34 +697,36 @@ function buildChart(chart, from, to) {
   context.fillText(elapsed(state.start), left, height - 3, (right - left) / 2);
   context.textAlign = "right";
   if (length) context.fillText(elapsed(state.end), right, height - 3, (right - left) / 2);
-  for (let index = Math.max(from, 1); index <= Math.min(to, last); index++) {
-    if (recording.gaps[index]) {
-      const begin = Math.max(left, x(times[index - 1]));
-      const end = Math.min(right, x(times[index]));
-      context.fillStyle = colors.gap;
-      if (end > begin) context.fillRect(begin, top, end - begin, bottom - top);
-    }
+  context.fillStyle = colors.gap;
+  for (const [gapStart, gapEnd] of gapSpans) {
+    if (gapEnd < state.start || gapStart > state.end) continue;
+    const begin = Math.max(left, x(gapStart));
+    const end = Math.min(right, x(gapEnd));
+    if (end > begin) context.fillRect(begin, top, end - begin, bottom - top);
   }
-  tracePath(context, chart.channel, x, y, from, to);
+  tracePath(context, chart.channel, level, x, y, from, to);
   chart.y = y;
 }
 
-function drawCharts(index) {
-  const from = lowerBound(times, state.start);
-  const to = upperBound(times, state.end);
+function drawCharts() {
   let count = 0;
   for (const chart of charts) {
     const { canvas, channel, card, option, selected, readout } = chart;
     const visible = option.checked;
     card.hidden = !visible;
-    const value = channel.samples[index];
-    if (chart.sampleIndex !== index) {
-      readout.textContent = value == null ? "Unavailable" : String(value) + (channel.unit ? " " + channel.unit : "");
-      chart.sampleIndex = index;
+    // The table and readouts show the finest embedded level: raw samples when present.
+    const detail = channel.levels[finestLevel];
+    const position = nearestKept(detail, state.cursor);
+    const value = position < 0 ? null : detail.v[position];
+    const keptAt = position < 0 ? null : detail.t[position];
+    if (chart.sampleIndex !== position) {
+      readout.textContent = value == null ? "Unavailable" : String(value) + (channel.unit ? " " + channel.unit : "")
+        + (rawLevel >= 0 ? "" : " at " + elapsed(keptAt));
+      chart.sampleIndex = position;
     }
     if (!visible) continue;
     count++;
-    if (chartLayoutDirty || !chart.base) buildChart(chart, from, to);
+    if (chartLayoutDirty || !chart.base) buildChart(chart);
     const measurement = displayMeasurement(channel, displayedValue(channel, value));
     if (selected.textContent !== measurement) selected.textContent = measurement;
     const { context, width, height } = canvasContext(canvas);
@@ -630,7 +738,7 @@ function drawCharts(index) {
     context.moveTo(cursor, 7);
     context.lineTo(cursor, height - 19);
     context.stroke();
-    if (times[index] === state.cursor && value !== null) {
+    if (keptAt === state.cursor && value !== null) {
       context.beginPath();
       context.fillStyle = colors.data;
       context.arc(cursor, chart.y(displayedValue(channel, value)), 3, 0, 2 * Math.PI);
@@ -641,15 +749,29 @@ function drawCharts(index) {
   chartLayoutDirty = false;
 }
 
+function updateSummaryTable() {
+  for (const chart of charts) {
+    const { channel, summaryCells } = chart;
+    const { summary } = channel;
+    const values = [
+      String(summary.valid), String(summary.missing),
+      displayMeasurement(channel, displayedValue(channel, summary.min)),
+      summary.min_time_s == null ? "—" : elapsed(summary.min_time_s),
+      displayMeasurement(channel, displayedValue(channel, summary.max)),
+      summary.max_time_s == null ? "—" : elapsed(summary.max_time_s),
+      displayMeasurement(channel, displayedValue(channel, summary.mean)),
+    ];
+    values.forEach((text, position) => { summaryCells[position].textContent = text; });
+  }
+}
+
 function drawPhaseStrip() {
   const { context, width, height } = canvasContext($("phase-strip"));
   const length = state.end - state.start;
   const x = time => length ? clamp((time - state.start) / length, 0, 1) * width : width / 2;
-  const from = lowerBound(times, state.start);
-  const to = upperBound(times, state.end);
   context.fillStyle = colors.gap;
-  for (let index = Math.max(from, 1); index <= Math.min(to, last); index++) {
-    if (recording.gaps[index]) context.fillRect(x(times[index - 1]), 7, x(times[index]) - x(times[index - 1]), height - 7);
+  for (const [gapStart, gapEnd] of gapSpans) {
+    if (gapEnd >= state.start && gapStart <= state.end) context.fillRect(x(gapStart), 7, x(gapEnd) - x(gapStart), height - 7);
   }
   context.fillStyle = colors.event;
   for (let index = lowerBound(events, state.start, eventTime); index < events.length && events[index].time <= state.end; index++) {
@@ -844,10 +966,12 @@ function refresh() {
   const index = closestIndex(state.cursor);
   const time = times[index];
   const delta = time - state.cursor;
-  const origin = recording.timestamps_us?.[index];
-  const sequence = recording.sequences?.[index];
+  const origin = timeline ? timestampAt(time) : null;
+  const sequence = timeline?.sequences[index];
   const gap = inTelemetryGap(state.cursor);
-  const timeLabel = delta ? "Nearest sample " + elapsed(time) + " (offset " + elapsed(delta) + ")" : "Recorded sample";
+  const noun = timeline ? "sample" : "kept sample";
+  const timeLabel = delta ? "Nearest " + noun + " " + elapsed(time) + " (offset " + elapsed(delta) + ")"
+    : timeline ? "Recorded sample" : "Kept sample";
   const outside = state.cursor < state.start || state.cursor > state.end;
   const sampleLabel = timeLabel + (sequence == null ? "" : " · Sequence " + sequence)
     + (outside ? " · Cursor outside report window" : "") + (gap ? " · Telemetry gap" : "");
@@ -855,7 +979,9 @@ function refresh() {
   $("timeline").setAttribute("aria-valuetext", elapsed(clamp(state.cursor, state.start, state.end)));
   set("selected-time", elapsed(state.cursor));
   set("sample-time", sampleLabel);
-  set("table-time", sampleLabel + (origin == null ? "" : " · Timestamp " + origin + " µs"));
+  set("table-time", sampleLabel + (origin == null ? "" : " · Timestamp " + origin + " µs")
+    + (timeline ? "" : " · Values are the nearest kept sample of each channel at " + levelName(finestLevel)
+      + ", not necessarily the nearest recorded sample"));
   const previous = lowerBound(times, state.cursor) - 1;
   const next = upperBound(times, state.cursor);
   $("prev").disabled = previous < 0 || times[previous] < state.start;
@@ -874,7 +1000,7 @@ function refresh() {
       + " · " + elapsed(state.cursor - observation.time) + " earlier");
   }
   if (chartLayoutDirty) drawPhaseStrip();
-  drawCharts(index);
+  drawCharts();
   drawMap();
 }
 
@@ -921,12 +1047,12 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
   mapCanvas.addEventListener(type, () => { mapDrag = null; });
 }
 
-const gapCount = recording.gaps.filter(Boolean).length;
+const gapCount = gapSpans.length;
 set("review-title", recording.title);
 document.title = recording.title + " / Vinograd";
 set("bundle-version", recording.bundle_version ?? "Legacy CSV");
 set("schema-version", recording.telemetry_schema ?? "Unspecified");
-set("recording-info", times.length + " samples · " + elapsed(times[last] - times[0]) + " · " + gapCount
+set("recording-info", recording.records + " samples · " + elapsed(allEnd - allStart) + " · " + gapCount
   + (gapCount === 1 ? " marked gap" : " marked gaps"));
 $("notice").hidden = recording.warnings.length === 0;
 set("warning-summary", "Import warnings (" + recording.warnings.length + ")");
@@ -945,12 +1071,21 @@ if (recording.artifacts) {
 }
 const unavailable = [
   ["ground_speed_mps", "ground speed"], ["airspeed_mps", "airspeed"], ["fuel_mass_kg", "fuel quantity"],
-].filter(([key]) => !recording.channels.some(channel => channel.key === key && channel.samples.some(value => value != null)));
+].filter(([key]) => !recording.channels.some(channel => channel.key === key && channel.summary.valid > 0));
 if (unavailable.length) {
   set("unavailable-fields", "Unavailable in this recording: " + unavailable.map(([, label]) => label).join(", ") + ".");
   $("unavailable-fields").hidden = false;
 }
 
+set("level-note", (rawLevel === 0
+  ? "Charts draw every recorded sample"
+  : rawLevel > 0
+  ? "Charts draw a reduced level (" + levelName(0) + ") and every recorded sample when zoomed in"
+  : "Charts draw reduced levels (" + levelInfo.map((_, index) => levelName(index)).join(", ") + "); raw samples are not embedded")
+  + ". Chart ranges for the full recording and the summary table use all " + recording.records + " recorded samples."
+  + recording.notes.map(note => " " + note).join(""));
+set("summary-caption", "Computed by the generator from all " + recording.records + " recorded samples");
+updateSummaryTable();
 addObservationRows($("event-rows"), events);
 $("event-list").hidden = events.length === 0;
 $("no-events").hidden = events.length > 0;
@@ -965,7 +1100,10 @@ $("prev").addEventListener("click", () => step(-1));
 $("next").addEventListener("click", () => step(1));
 $("play").addEventListener("click", () => setPlaying(!state.playing));
 $("play").disabled = allStart === allEnd;
-$("speed-unit").addEventListener("change", () => setSelection(state.start, state.end));
+$("speed-unit").addEventListener("change", () => {
+  updateSummaryTable();
+  setSelection(state.start, state.end);
+});
 $("zoom-event").addEventListener("click", () => {
   const span = (allEnd - allStart) / 10;
   const center = clamp(state.cursor, allStart, allEnd);
@@ -987,6 +1125,7 @@ $("reset").addEventListener("click", () => {
   setPlaying(false);
   $("rate").value = "1";
   $("speed-unit").value = "m/s";
+  updateSummaryTable();
   $("show-track").checked = true;
   $("show-events").checked = true;
   for (const chart of charts) chart.option.checked = chart.option.defaultChecked;
