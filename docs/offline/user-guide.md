@@ -11,7 +11,8 @@ All commands are run from the repository root. The examples use the synthetic bu
 - **Python 3.11 or newer.** `pyproject.toml` sets `requires-python = ">=3.11"`. The tool has no runtime dependencies (`dependencies = []`); the standard library is enough.
 - **A browser,** to open the HTML viewer. The page runs from local files.
 - **Development tools (optional),** for the tests and lint: `pip install -r requirements-dev.txt`. This installs pytest, pytest-cov, hypothesis, ruff and mypy.
-- **Playwright (optional),** only for the browser timing in `tools/vinograd_offline_benchmark.py`. It needs the Python `playwright` package and a local Chromium executable, which you pass with `--browser`. Without the package the benchmark stops with `--browser requires the Python playwright package`. Nothing else in the tool needs Playwright.
+- **Node Playwright (optional),** for the browser tests, including the [accessibility checks](#keyboard-and-accessibility).
+- **Python Playwright (optional),** only for the browser timing in `tools/vinograd_offline_benchmark.py`. It needs the Python `playwright` package and a local Chromium executable, which you pass with `--browser`. Without the package the benchmark stops with `--browser requires the Python playwright package`. The tool itself needs neither package.
 
 Check the installation:
 
@@ -45,6 +46,28 @@ Options (from `view --help`):
 | `--budget-mb BUDGET_MB` | largest page to write, in MB (10^6 bytes). Raw samples are embedded only if they fit. Default `16.0`. Must be a finite number above zero. |
 
 Open the written file directly in a browser. The command prints a JSON summary with `page_bytes`, `budget_bytes`, `raw_embedded` and the `levels` in the page.
+
+### Keyboard and accessibility
+
+The page is built to meet WCAG 2.2 level AA. It follows the system light or dark setting, forced colours (high contrast) and reduced motion. With reduced motion, playback moves the cursor twice a second. A polite live region reads the cursor sample and the selected window, at most once every 1.5 seconds (every 5 seconds during playback).
+
+The first Tab stop is a link that skips to the timeline. Every control works from the keyboard, and the page lists these keys under **Keyboard help**:
+
+| Where | Keys |
+|---|---|
+| Timeline slider and any chart | Left / Right: previous / next sample. Page Up / Page Down: a tenth of the window forward / back. Home / End: window edges. |
+| Timeline slider and any chart | Shift+Left / Shift+Right: move the time window. `+` / `-`: zoom the window in / out. `0`: full recording. |
+| Map | Arrow keys: pan. `+` / `-`: zoom. `0`: fit the track. |
+
+The **Zoom in**, **Zoom out**, **Earlier** and **Later** buttons do the same for the time window with a pointer. The text alternative for each chart is its range line and value, with the **Recording summary** and **Nearest telemetry sample** tables.
+
+The automated checks are in `tests/test_offline_accessibility.py`. They run [axe-core](../../tools/offline_review/vendor/README.md) (vendored, used only by the test) and a keyboard-only walkthrough in Chromium on the demo page and on a page of 100,000 rows:
+
+```bash
+python3 -m pytest tests/test_offline_accessibility.py
+```
+
+The browser test needs Node.js and the Node `playwright` package with its Chromium, and is skipped without them. Automated checks do not replace testing with a screen reader.
 
 ### Downsampling levels
 

@@ -7,7 +7,7 @@
 <title>Vinograd / Offline review</title>
 <style>
 :root {
-  color-scheme: dark;
+  color-scheme: dark light;
   --background: #111718;
   --panel: #1a2325;
   --inset: #141d1f;
@@ -17,8 +17,43 @@
   --mint: #a7e8be;
   --gold: #f3cf86;
   --track: #8dcdf0;
+  --control-border: #6f868b;
+  --on-mint: #122019;
+  --current: #2c3f36;
+  --plot-text: #b0c1bf;
+  --plot-grid: #354447;
+  --plot-data: #a7e8be;
+  --plot-event: #f3cf86;
+  --plot-cursor: #f4f7eb;
+  --plot-track: #8dcdf0;
+  --plot-gap: #b58a6a;
+  --plot-background: #141d1f;
   --radius: 14px;
   font-family: system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --background: #f4f7f6;
+    --panel: #ffffff;
+    --inset: #eef3f2;
+    --border: #bccac8;
+    --ink: #17211f;
+    --muted: #46585a;
+    --mint: #0f6b45;
+    --gold: #755000;
+    --track: #0a5a8a;
+    --control-border: #62767a;
+    --on-mint: #ffffff;
+    --current: #d3eade;
+    --plot-text: #46585a;
+    --plot-grid: #c5d1cf;
+    --plot-data: #0f6b45;
+    --plot-event: #755000;
+    --plot-cursor: #17211f;
+    --plot-track: #0a5a8a;
+    --plot-gap: #8a5a2b;
+    --plot-background: #eef3f2;
+  }
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--background); color: var(--ink); line-height: 1.45; }
@@ -37,30 +72,38 @@ small, .muted { color: var(--muted); font-size: .86rem; }
 .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 section > .controls, .subsection { margin-top: 12px; }
 button, input, select { font: inherit; color: inherit; }
-button, input[type=number], select { background: var(--inset); border: 1px solid #53676b; border-radius: 7px; min-height: 38px; padding: 5px 9px; }
-button { cursor: pointer; }
+button, input[type=number], select { background: var(--inset); border: 1px solid var(--control-border); border-radius: 7px; min-height: 38px; padding: 5px 9px; }
+button { cursor: pointer; min-width: 38px; }
 button:hover { border-color: var(--mint); }
-button:disabled { opacity: .58; cursor: default; }
-.primary { background: var(--mint); color: #122019; border-color: var(--mint); font-weight: 750; min-width: 75px; }
+.primary { background: var(--mint); color: var(--on-mint); border-color: var(--mint); font-weight: 750; min-width: 75px; }
+button:disabled, button[aria-disabled=true] { background: var(--inset); color: var(--muted); border-style: dashed; border-color: var(--control-border); cursor: default; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 input[type=number] { width: 7.5em; }
-input { accent-color: #92d9b0; }
+input { accent-color: var(--mint); }
+input[type=checkbox] { width: 24px; height: 24px; margin: 0; flex: none; cursor: pointer; }
+input[aria-invalid=true] { border: 2px dashed var(--gold); }
+select, input[type=number] { max-width: 100%; }
 input[type=range] { width: 100%; height: 30px; margin: 0; cursor: pointer; }
-label { display: inline-flex; align-items: baseline; gap: 6px; }
+label { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px; min-height: 24px; }
 label:has(input[type=checkbox]) { align-items: center; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { padding: 0; font-weight: 700; }
-summary { cursor: pointer; font-weight: 650; }
+summary { cursor: pointer; font-weight: 650; min-height: 24px; padding-block: 2px; }
 #notice { border-left: 3px solid var(--gold); padding-left: 12px; color: var(--gold); margin-top: 12px; }
 #notice ul { margin: 4px 0 0; padding-left: 19px; overflow-wrap: anywhere; }
 #readout { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 #selected-time { font-size: 1.35rem; font-weight: 750; }
 #phase-strip { display: block; width: 100%; height: 23px; }
+.skip-link { position: absolute; left: 8px; top: 8px; z-index: 2; padding: 8px 12px; background: var(--panel); color: var(--ink); border: 2px solid var(--gold); border-radius: 7px; transform: translateY(-200%); }
+.skip-link:focus { transform: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.help { margin-top: 10px; }
+.help ul { margin: 4px 0 0; padding-left: 19px; }
 #window-error { color: var(--gold); }
-#chart-list { margin-top: 12px; display: grid; gap: 10px; }
+#chart-list { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .chart { background: var(--inset); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
 .chart-header { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.plot { width: 100%; height: 106px; display: block; margin: 4px 0; }
+.plot { width: 100%; height: 106px; display: block; margin: 4px 0; cursor: crosshair; }
 .plot-meta { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
 .map { width: 100%; height: clamp(220px, 29vw, 380px); display: block; border: 1px solid var(--border); border-radius: 8px; margin-top: 8px; cursor: grab; touch-action: none; }
 .map:active { cursor: grabbing; }
@@ -70,22 +113,42 @@ summary { cursor: pointer; font-weight: 650; }
 .map-key-event { color: var(--gold); }
 .map-key-cursor { color: var(--mint); }
 table { width: 100%; border-collapse: collapse; font-size: .86rem; }
-caption { text-align: left; color: var(--muted); margin-bottom: 5px; }
+caption { text-align: left; color: var(--muted); margin-bottom: 5px; padding-right: max(0px, calc(100% - (100vw - 90px))); }
 th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 thead { position: sticky; top: 0; background: var(--panel); }
 td button { min-height: 30px; padding: 3px 7px; white-space: nowrap; }
-tbody tr[aria-selected=true], tbody tr[data-current] { background: #2c3f36; }
+tbody tr[data-current] { background: var(--current); }
+tbody tr[data-current] > :first-child::before { content: "\25B8  " / ""; }
+#summary-table { min-width: 44rem; }
 .table-scroll { overflow: auto; max-height: 280px; margin-top: 6px; }
 dl { display: flex; flex-wrap: wrap; gap: 9px 24px; margin: 0; }
-dd { margin: 0; color: var(--muted); }
+dl > div { min-width: 0; }
+dd { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.grid > * { min-width: 0; }
 #latest-status { margin-top: 8px; overflow-wrap: anywhere; }
 #export-options { overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
-@media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+@media (max-width: 800px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+@media (forced-colors: active) {
+  :root {
+    --plot-text: CanvasText;
+    --plot-grid: GrayText;
+    --plot-data: CanvasText;
+    --plot-event: CanvasText;
+    --plot-cursor: Highlight;
+    --plot-track: CanvasText;
+    --plot-gap: CanvasText;
+    --plot-background: Canvas;
+  }
+  :focus-visible { outline-color: Highlight; }
+  button:disabled, button[aria-disabled=true] { color: GrayText; border-color: GrayText; }
+  tbody tr[data-current] > * { border-bottom: 3px solid Highlight; }
+}
 </style>
 </head>
 <body>
+<a class="skip-link" href="#timeline-section">Skip to recording timeline</a>
 <main>
   <header>
     <p class="brand">Vinograd / Offline review</p>
@@ -101,15 +164,15 @@ dd { margin: 0; color: var(--muted); }
     </details>
   </header>
 
-  <section class="panel" aria-labelledby="timeline-heading">
+  <section class="panel" id="timeline-section" tabindex="-1" aria-labelledby="timeline-heading">
     <h2 id="timeline-heading">Recording timeline</h2>
     <div id="readout">
-      <output id="selected-time">0 s</output>
+      <output id="selected-time" aria-live="off">0 s</output>
       <span id="sample-time" class="muted"></span>
     </div>
     <label for="timeline" class="muted">Elapsed time</label>
-    <canvas id="phase-strip" aria-hidden="true"></canvas>
-    <input type="range" id="timeline" min="0" max="0" step="any">
+    <canvas id="phase-strip" role="img" aria-label="Timeline overview"></canvas>
+    <input type="range" id="timeline" min="0" max="0" step="any" aria-describedby="sample-time timeline-help">
     <div class="controls">
       <button type="button" id="prev" aria-label="Previous recorded sample">Previous</button>
       <button type="button" id="play" class="primary">Play</button>
@@ -118,15 +181,27 @@ dd { margin: 0; color: var(--muted); }
         <select id="rate"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
       </label>
       <button type="button" id="zoom-event">Zoom to cursor</button>
+      <button type="button" id="zoom-in">Zoom in</button>
+      <button type="button" id="zoom-out">Zoom out</button>
+      <button type="button" id="earlier">Earlier</button>
+      <button type="button" id="later">Later</button>
       <button type="button" id="reset">Reset view</button>
     </div>
     <form id="window" class="controls">
-      <label>From (s) <input type="number" step="any" id="start" required></label>
-      <label>To (s) <input type="number" step="any" id="end" required></label>
+      <label>From (s) <input type="number" step="any" id="start" aria-describedby="window-error" required></label>
+      <label>To (s) <input type="number" step="any" id="end" aria-describedby="window-error" required></label>
       <button type="submit">Apply time window</button>
       <span id="window-error" role="status"></span>
     </form>
-    <p class="muted subsection">Gold marks are recorded events. Shaded bands indicate gaps between telemetry samples.</p>
+    <p class="muted subsection">Marks with a flag are recorded events. Hatched bands are gaps between telemetry samples.</p>
+    <details class="help">
+      <summary>Keyboard help</summary>
+      <ul id="timeline-help">
+        <li>Timeline and charts: Left and Right step one sample; Page Up and Page Down move a tenth of the window; Home and End go to the window edges.</li>
+        <li>Shift with Left or Right moves the time window. Plus zooms in, minus zooms out, 0 shows the full recording.</li>
+        <li id="map-help">Map: arrow keys pan, plus and minus zoom, 0 fits the track.</li>
+      </ul>
+    </details>
   </section>
 
   <div class="grid">
@@ -143,6 +218,7 @@ dd { margin: 0; color: var(--muted); }
           <fieldset id="channel-picker" class="controls subsection"></fieldset>
         </details>
         <p id="level-note" class="subsection muted"></p>
+        <p id="chart-help" class="subsection muted">Solid line: recorded values. Dashed vertical line: cursor. Hatched band: telemetry gap. Focus a chart and use the arrow keys to step, plus and minus to zoom. Full values are in the Recording summary and Nearest telemetry sample tables.</p>
         <div id="chart-list"></div>
         <p id="no-charts" class="subsection muted" hidden>Select a channel to display its recorded trace.</p>
         <p id="unavailable-fields" class="subsection muted" hidden></p>
@@ -150,8 +226,8 @@ dd { margin: 0; color: var(--muted); }
       </section>
       <section class="panel" aria-labelledby="summary-heading">
         <h2 id="summary-heading">Recording summary</h2>
-        <div class="table-scroll">
-          <table>
+        <div class="table-scroll" tabindex="0" role="group" aria-label="Recording summary table">
+          <table id="summary-table">
             <caption id="summary-caption"></caption>
             <thead><tr><th scope="col">Channel</th><th scope="col">Valid</th><th scope="col">Missing</th><th scope="col">Minimum</th><th scope="col">Min time</th><th scope="col">Maximum</th><th scope="col">Max time</th><th scope="col">Mean</th></tr></thead>
             <tbody id="summary-rows"></tbody>
@@ -160,7 +236,7 @@ dd { margin: 0; color: var(--muted); }
       </section>
       <section class="panel" aria-labelledby="sample-heading">
         <h2 id="sample-heading">Nearest telemetry sample</h2>
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="group" aria-label="Nearest telemetry sample table">
           <table>
             <caption id="table-time"></caption>
             <thead><tr><th scope="col">Channel</th><th scope="col">Recorded field</th><th scope="col">Original value</th></tr></thead>
@@ -184,13 +260,14 @@ dd { margin: 0; color: var(--muted); }
             <button type="button" id="map-out" aria-label="Zoom map out">−</button>
             <button type="button" id="map-reset">Fit track</button>
           </div>
-          <canvas id="map" class="map" role="img" aria-label="Recorded path on a local coordinate grid"></canvas>
+          <canvas id="map" class="map" tabindex="0" role="application" aria-roledescription="map" aria-label="Recorded path on a local coordinate grid" aria-describedby="map-summary map-sample map-help"></canvas>
           <div class="key muted">
-            <label><input type="checkbox" id="show-track" checked><b class="map-key-track" aria-hidden="true">━</b>Track</label>
-            <label><input type="checkbox" id="show-events" checked><b class="map-key-event" aria-hidden="true">◇</b>Event markers</label>
-            <span><b class="map-key-cursor" aria-hidden="true">●</b>Cursor</span>
+            <label><input type="checkbox" id="show-track" checked><b class="map-key-track" aria-hidden="true">━</b>Track (solid line)</label>
+            <label><input type="checkbox" id="show-events" checked><b class="map-key-event" aria-hidden="true">◆</b>Event markers (diamonds)</label>
+            <span><b class="map-key-cursor" aria-hidden="true">◎</b>Cursor (ring)</span>
           </div>
           <p id="map-sample" class="muted subsection"></p>
+          <p id="map-summary" class="muted subsection"></p>
         </div>
       </section>
 
@@ -225,6 +302,7 @@ dd { margin: 0; color: var(--muted); }
       </section>
     </div>
   </div>
+  <div id="announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 </main>
 <script type="application/json" id="review-data">__VINOGRAD_DATA__</script>
 <script>
@@ -265,10 +343,16 @@ const last = times.length - 1;
 const gapSpans = recording.gap_spans;
 const events = recording.events;
 const statuses = recording.status ?? [];
-const colors = {
-  text: "#b0c1bf", grid: "#354447", data: "#a7e8be", event: "#f3cf86",
-  cursor: "#f4f7eb", track: "#8dcdf0", gap: "#5b4334", background: "#141d1f",
-};
+// Canvas colours follow the CSS custom properties, so light, dark and forced colours apply.
+const colors = {};
+function readColors() {
+  const style = getComputedStyle(document.documentElement);
+  for (const name of ["text", "grid", "data", "event", "cursor", "track", "gap", "background"]) {
+    colors[name] = style.getPropertyValue("--plot-" + name).trim();
+  }
+}
+readColors();
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const numberFormats = new Map();
 function format(value, digits = 3) {
   if (value == null) return "Unavailable";
@@ -399,7 +483,13 @@ function displayMeasurement(channel, value) {
   return value == null ? "Unavailable" : format(value, 6) + (unit ? " " + unit : "");
 }
 
+function setWindowError(message) {
+  set("window-error", message);
+  for (const id of ["start", "end"]) $(id).setAttribute("aria-invalid", String(Boolean(message)));
+}
+
 function setSelection(start, end) {
+  setWindowError("");
   state.start = start;
   state.end = end;
   state.cursor = clamp(state.cursor, start, end);
@@ -432,6 +522,11 @@ let frame = null;
 function tick(now) {
   frame = null;
   if (!state.playing) return;
+  // With reduced motion the cursor jumps twice a second instead of sliding every frame.
+  if (reducedMotion.matches && previousTick != null && now - previousTick < 500) {
+    frame = requestAnimationFrame(tick);
+    return;
+  }
   const interval = previousTick == null ? 0 : (now - previousTick) / 1000;
   previousTick = now;
   state.cursor = Math.min(state.end, state.cursor + interval * Number($("rate").value));
@@ -455,11 +550,101 @@ function setPlaying(value) {
     selectedRow = undefined;
     frame = requestAnimationFrame(tick);
   }
+  // A pending announcement may be waiting out the longer playback interval.
+  clearTimeout(announceTimer);
+  announceTimer = null;
+  scheduleAnnouncement();
 }
 
 function step(direction) {
   const index = direction > 0 ? upperBound(times, state.cursor) : lowerBound(times, state.cursor) - 1;
   if (index >= 0 && index <= last && times[index] >= state.start && times[index] <= state.end) setCursor(times[index]);
+}
+
+function jump(fraction) {
+  const target = clamp(state.cursor + fraction * (state.end - state.start), state.start, state.end);
+  const time = times[closestIndex(target)];
+  setCursor(time >= state.start && time <= state.end ? time : target);
+}
+
+function goToEdge(direction) {
+  const time = times[direction < 0 ? lowerBound(times, state.start) : upperBound(times, state.end) - 1];
+  setCursor(time >= state.start && time <= state.end ? time : direction < 0 ? state.start : state.end);
+}
+
+const microseconds = value => Math.round(value * 1e6) / 1e6;
+
+function moveWindow(start, span) {
+  const from = clamp(microseconds(clamp(start, allStart, allEnd - span)), allStart, allEnd);
+  const to = clamp(microseconds(from + span), from, allEnd);
+  if (from === state.start && to === state.end) return;
+  setPlaying(false);
+  setSelection(from, to);
+}
+
+function zoomWindow(factor) {
+  // Zooming keeps the cursor at the same relative position in the window.
+  const old = state.end - state.start;
+  const span = Math.min(allEnd - allStart, old > 0 ? old * factor : (allEnd - allStart) / 100);
+  if (!(span > 1e-5)) return;
+  const center = clamp(state.cursor, state.start, state.end);
+  moveWindow(center - span * (old > 0 ? (center - state.start) / old : .5), span);
+}
+
+function panWindow(direction) {
+  const span = state.end - state.start;
+  moveWindow(state.start + direction * span / 4, span);
+}
+
+function timeKey(event, slider) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const actions = {
+    ArrowLeft: () => event.shiftKey ? panWindow(-1) : step(-1),
+    ArrowRight: () => event.shiftKey ? panWindow(1) : step(1),
+    PageUp: () => jump(.1),
+    PageDown: () => jump(-.1),
+    Home: () => goToEdge(-1),
+    End: () => goToEdge(1),
+    "+": () => zoomWindow(.5),
+    "=": () => zoomWindow(.5),
+    "-": () => zoomWindow(2),
+    "0": () => moveWindow(allStart, allEnd - allStart),
+  };
+  // Up and Down scroll the page on a chart; on the slider they step, as sliders do.
+  if (slider) Object.assign(actions, { ArrowUp: () => step(1), ArrowDown: () => step(-1) });
+  if (!Object.hasOwn(actions, event.key)) return;
+  event.preventDefault();
+  actions[event.key]();
+}
+
+// A polite live region, limited to one message per interval; the latest state wins.
+const ANNOUNCE_MS = 1500;
+const ANNOUNCE_PLAYING_MS = 5000;
+let announceTimer = null;
+let announcedAt = -Infinity;
+let announced = "";
+
+function announcementText() {
+  const visible = charts.filter(chart => chart.option.checked);
+  // The focused chart is read first.
+  visible.sort((a, b) => (b.canvas === document.activeElement) - (a.canvas === document.activeElement));
+  const values = visible.slice(0, 3).map(chart => chart.label + " " + chart.selected.textContent);
+  if (visible.length > 3) values.push((visible.length - 3) + " more channels in the sample table");
+  return ["Cursor " + elapsed(state.cursor), $("sample-time").textContent, ...values,
+    "Window " + elapsed(state.start) + " to " + elapsed(state.end)].join(". ") + ".";
+}
+
+function scheduleAnnouncement() {
+  if (announceTimer !== null) return;
+  const interval = state.playing ? ANNOUNCE_PLAYING_MS : ANNOUNCE_MS;
+  announceTimer = setTimeout(() => {
+    announceTimer = null;
+    const text = announcementText();
+    if (text === announced) return;
+    announced = text;
+    announcedAt = performance.now();
+    set("announcer", text);
+  }, Math.max(250, interval - (performance.now() - announcedAt)));
 }
 
 function addObservationRows(container, observations, status = false) {
@@ -506,9 +691,14 @@ for (const channel of recording.channels) {
   selected.setAttribute("aria-label", channelLabel + " at nearest sample");
   selected.setAttribute("aria-live", "off");
   heading.append(title, selected);
+  const id = "chart-" + charts.length;
   const canvas = element("canvas", null, "plot");
-  canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", channelLabel + " time plot. Recorded values are listed in the sample table.");
+  canvas.tabIndex = 0;
+  canvas.setAttribute("role", "application");
+  canvas.setAttribute("aria-roledescription", "time chart");
+  canvas.setAttribute("aria-label", channelLabel + " time plot");
+  canvas.setAttribute("aria-describedby", id + "-meta " + id + "-value chart-help");
+  canvas.addEventListener("keydown", event => timeKey(event, false));
   canvas.addEventListener("click", event => {
     const { left, width } = canvas.getBoundingClientRect();
     const ratio = clamp((event.clientX - left - 53) / Math.max(1, width - 66), 0, 1);
@@ -517,6 +707,8 @@ for (const channel of recording.channels) {
   const meta = element("p", null, "plot-meta");
   const row = element("tr");
   const readout = element("td", null, "num");
+  meta.id = id + "-meta";
+  readout.id = id + "-value";
   const nameCell = element("th", channelLabel);
   nameCell.scope = "row";
   row.append(nameCell, element("td", channel.key, "num"), readout);
@@ -529,7 +721,7 @@ for (const channel of recording.channels) {
   $("summary-rows").append(summaryRow);
   card.append(heading, canvas, meta);
   $("chart-list").append(card);
-  const chart = { channel, option, card, canvas, selected, meta, readout, summaryCells, base: null };
+  const chart = { channel, label: channelLabel, option, card, canvas, selected, meta, readout, summaryCells, base: null };
   charts.push(chart);
   option.addEventListener("change", () => {
     chartLayoutDirty = true;
@@ -656,6 +848,32 @@ function tracePath(context, channel, level, x, y, from, to) {
   context.lineWidth = 1;
 }
 
+// Gaps are diagonal hatching with solid edges, so they do not depend on colour.
+function hatch(context, bands, top, height) {
+  if (!bands.length) return;
+  context.save();
+  context.beginPath();
+  for (const [x, width] of bands) context.rect(x, top, Math.max(2, width), height);
+  context.clip();
+  context.strokeStyle = colors.gap;
+  context.lineWidth = 1;
+  context.beginPath();
+  const from = bands[0][0] - height;
+  const to = bands.at(-1)[0] + Math.max(2, bands.at(-1)[1]);
+  for (let x = from; x < to; x += 7) {
+    context.moveTo(x, top + height);
+    context.lineTo(x + height, top);
+  }
+  for (const [x, width] of bands) {
+    context.moveTo(x + .5, top);
+    context.lineTo(x + .5, top + height);
+    context.moveTo(x + Math.max(2, width) - .5, top);
+    context.lineTo(x + Math.max(2, width) - .5, top + height);
+  }
+  context.stroke();
+  context.restore();
+}
+
 function buildChart(chart) {
   const { width, height } = chart.canvas.getBoundingClientRect();
   const levelIndex = chooseLevel(Math.max(1, width) * Math.min(window.devicePixelRatio || 1, 2));
@@ -697,13 +915,14 @@ function buildChart(chart) {
   context.fillText(elapsed(state.start), left, height - 3, (right - left) / 2);
   context.textAlign = "right";
   if (length) context.fillText(elapsed(state.end), right, height - 3, (right - left) / 2);
-  context.fillStyle = colors.gap;
+  const bands = [];
   for (const [gapStart, gapEnd] of gapSpans) {
     if (gapEnd < state.start || gapStart > state.end) continue;
     const begin = Math.max(left, x(gapStart));
     const end = Math.min(right, x(gapEnd));
-    if (end > begin) context.fillRect(begin, top, end - begin, bottom - top);
+    if (end > begin) bands.push([begin, end - begin]);
   }
+  hatch(context, bands, top, bottom - top);
   tracePath(context, chart.channel, level, x, y, from, to);
   chart.y = y;
 }
@@ -735,9 +954,12 @@ function drawCharts() {
     const cursor = chart.x(state.cursor);
     context.beginPath();
     context.strokeStyle = colors.cursor;
+    context.lineWidth = 1.5;
+    context.setLineDash([4, 3]);
     context.moveTo(cursor, 7);
     context.lineTo(cursor, height - 19);
     context.stroke();
+    context.setLineDash([]);
     if (keptAt === state.cursor && value !== null) {
       context.beginPath();
       context.fillStyle = colors.data;
@@ -769,14 +991,26 @@ function drawPhaseStrip() {
   const { context, width, height } = canvasContext($("phase-strip"));
   const length = state.end - state.start;
   const x = time => length ? clamp((time - state.start) / length, 0, 1) * width : width / 2;
-  context.fillStyle = colors.gap;
-  for (const [gapStart, gapEnd] of gapSpans) {
-    if (gapEnd >= state.start && gapStart <= state.end) context.fillRect(x(gapStart), 7, x(gapEnd) - x(gapStart), height - 7);
-  }
+  const gaps = gapSpans.filter(([gapStart, gapEnd]) => gapEnd >= state.start && gapStart <= state.end);
+  hatch(context, gaps.map(([gapStart, gapEnd]) => [x(gapStart), x(gapEnd) - x(gapStart)]), 7, height - 7);
   context.fillStyle = colors.event;
+  let shown = 0;
   for (let index = lowerBound(events, state.start, eventTime); index < events.length && events[index].time <= state.end; index++) {
-    context.fillRect(Math.min(width - 2, x(events[index].time)), 3, 2, height - 6);
+    const position = Math.min(width - 2, x(events[index].time));
+    context.fillRect(position, 1, 2, height - 2);
+    context.beginPath();
+    context.moveTo(position, 1);
+    context.lineTo(position + 7, 4);
+    context.lineTo(position, 7);
+    context.fill();
+    shown++;
   }
+  const listed = gaps.slice(0, 5).map(([gapStart, gapEnd]) => elapsed(gapStart) + " to " + elapsed(gapEnd));
+  if (gaps.length > listed.length) listed.push((gaps.length - listed.length) + " more");
+  $("phase-strip").setAttribute("aria-label", "Timeline overview, " + elapsed(state.start) + " to " + elapsed(state.end)
+    + ": " + shown + (shown === 1 ? " recorded event, " : " recorded events, ")
+    + gaps.length + (gaps.length === 1 ? " telemetry gap" : " telemetry gaps")
+    + (listed.length ? " (" + listed.join("; ") + ")" : "") + ".");
 }
 
 function longitudeNear(value, reference) {
@@ -917,11 +1151,15 @@ function plotMap(width, height) {
       const py = y(point.lat);
       context.fillStyle = colors.event;
       context.beginPath();
-      context.moveTo(px, py - 5);
-      context.lineTo(px + 5, py);
-      context.lineTo(px, py + 5);
-      context.lineTo(px - 5, py);
+      context.moveTo(px, py - 6);
+      context.lineTo(px + 6, py);
+      context.lineTo(px, py + 6);
+      context.lineTo(px - 6, py);
+      context.closePath();
       context.fill();
+      context.strokeStyle = colors.background;
+      context.lineWidth = 1;
+      context.stroke();
     }
   }
 
@@ -951,8 +1189,13 @@ function drawMap() {
   if (point) {
     const px = mapTransform.x(point.longitude);
     const py = mapTransform.y(point.lat);
-    dot(context, px, py, 7, colors.background);
-    dot(context, px, py, 4, colors.data);
+    dot(context, px, py, 9, colors.background);
+    dot(context, px, py, 3, colors.cursor);
+    context.beginPath();
+    context.arc(px, py, 7, 0, 2 * Math.PI);
+    context.strokeStyle = colors.cursor;
+    context.lineWidth = 2;
+    context.stroke();
   }
   const position = point
     ? elapsed(point.time) + " · " + format(point.lat, 6) + "° lat, " + format(point.lon, 6) + "° lon"
@@ -984,8 +1227,15 @@ function refresh() {
       + ", not necessarily the nearest recorded sample"));
   const previous = lowerBound(times, state.cursor) - 1;
   const next = upperBound(times, state.cursor);
-  $("prev").disabled = previous < 0 || times[previous] < state.start;
-  $("next").disabled = next > last || times[next] > state.end;
+  const full = state.start <= allStart && state.end >= allEnd;
+  for (const [id, unavailable] of [
+    ["prev", previous < 0 || times[previous] < state.start],
+    ["next", next > last || times[next] > state.end],
+    ["zoom-in", state.end - state.start <= 1e-5],
+    ["zoom-out", full],
+    ["earlier", state.start <= allStart],
+    ["later", state.end >= allEnd],
+  ]) $(id).setAttribute("aria-disabled", String(unavailable));
 
   statusRow?.removeAttribute("data-current");
   const statusIndex = upperBound(statuses, state.cursor, eventTime) - 1;
@@ -1002,6 +1252,7 @@ function refresh() {
   if (chartLayoutDirty) drawPhaseStrip();
   drawCharts();
   drawMap();
+  scheduleAnnouncement();
 }
 
 function pan(dx, dy) {
@@ -1026,6 +1277,25 @@ $("map-out").addEventListener("click", () => scaleMap(1 / 1.4));
 $("map-reset").addEventListener("click", () => {
   resetMap();
   drawMap();
+});
+mapCanvas.addEventListener("keydown", event => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const actions = {
+    ArrowLeft: () => pan(-44, 0),
+    ArrowRight: () => pan(44, 0),
+    ArrowUp: () => pan(0, 44),
+    ArrowDown: () => pan(0, -44),
+    "+": () => scaleMap(1.4),
+    "=": () => scaleMap(1.4),
+    "-": () => scaleMap(1 / 1.4),
+    "0": () => {
+      resetMap();
+      drawMap();
+    },
+  };
+  if (!Object.hasOwn(actions, event.key)) return;
+  event.preventDefault();
+  actions[event.key]();
 });
 for (const id of ["show-track", "show-events"]) {
   $(id).addEventListener("change", () => {
@@ -1093,9 +1363,31 @@ set("event-caption", events.length + (events.length === 1 ? " recorded event" : 
 const statusRows = addObservationRows($("status-rows"), statuses, true);
 $("status-list").hidden = statuses.length === 0;
 set("status-caption", statuses.length + (statuses.length === 1 ? " valid synthetic observation" : " valid synthetic observations"));
+if (hasTrack) {
+  const points = trackSegments.reduce((sum, segment) => sum + segment.length, 0);
+  const place = point => format(point.lat, 6) + "° lat, " + format(point.lon, 6) + "° lon at " + elapsed(point.time);
+  set("map-summary", "Track of " + points + " points in " + trackSegments.length
+    + (trackSegments.length === 1 ? " segment" : " segments") + ". Latitude " + format(south, 6) + "° to "
+    + format(north, 6) + "°; longitude " + format(longitudeNear(west, 0), 6) + "° eastward to "
+    + format(longitudeNear(east, 0), 6) + "°. Starts " + place(trackSegments[0][0]) + "; ends "
+    + place(trackSegments.at(-1).at(-1)) + ".");
+}
 $("no-track").hidden = hasTrack;
 $("map-view").hidden = !hasTrack;
 $("timeline").addEventListener("input", event => setCursor(Number(event.target.value)));
+$("timeline").addEventListener("keydown", event => timeKey(event, true));
+$("zoom-in").addEventListener("click", () => zoomWindow(.5));
+$("zoom-out").addEventListener("click", () => zoomWindow(2));
+$("earlier").addEventListener("click", () => panWindow(-1));
+$("later").addEventListener("click", () => panWindow(1));
+// The sticky table header must not cover the focused control (WCAG 2.4.11).
+for (const box of document.querySelectorAll(".table-scroll")) {
+  box.addEventListener("focusin", event => {
+    if (event.target === box) return;
+    const covered = box.querySelector("thead").getBoundingClientRect().bottom - event.target.getBoundingClientRect().top;
+    if (covered > -5) box.scrollTop -= covered + 5;
+  });
+}
 $("prev").addEventListener("click", () => step(-1));
 $("next").addEventListener("click", () => step(1));
 $("play").addEventListener("click", () => setPlaying(!state.playing));
@@ -1114,10 +1406,9 @@ $("window").addEventListener("submit", event => {
   const start = $("start").valueAsNumber;
   const end = $("end").valueAsNumber;
   if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start < allStart || end > allEnd) {
-    set("window-error", "Choose an ordered window within " + elapsed(allStart) + " and " + elapsed(allEnd) + ".");
+    setWindowError("Choose an ordered window within " + elapsed(allStart) + " and " + elapsed(allEnd) + ".");
     return;
   }
-  set("window-error", "");
   setPlaying(false);
   setSelection(start, end);
 });
@@ -1129,7 +1420,6 @@ $("reset").addEventListener("click", () => {
   $("show-track").checked = true;
   $("show-events").checked = true;
   for (const chart of charts) chart.option.checked = chart.option.defaultChecked;
-  set("window-error", "");
   resetMap();
   setCursor(times[0]);
   setSelection(allStart, allEnd);
@@ -1139,9 +1429,19 @@ const observer = new ResizeObserver(() => {
   mapLayoutDirty = true;
   refresh();
 });
+for (const query of ["(prefers-color-scheme: light)", "(forced-colors: active)"]) {
+  matchMedia(query).addEventListener("change", () => {
+    readColors();
+    chartLayoutDirty = true;
+    mapLayoutDirty = true;
+    refresh();
+  });
+}
 observer.observe($("phase-strip"));
 if (hasTrack) observer.observe(mapCanvas);
 setSelection(allStart, allEnd);
+// Loading the page is not a change to announce.
+announced = announcementText();
 // Test and benchmark hooks: charts have been drawn to their canvases, then the first frame is presented.
 performance.mark("offline-first-plot");
 requestAnimationFrame(() => requestAnimationFrame(() => performance.mark("offline-first-frame")));
