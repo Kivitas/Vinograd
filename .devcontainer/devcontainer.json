@@ -1,11 +1,12 @@
 {
   "name": "vinograd",
-  // The toolchain stage of the project Dockerfile (matches CI). Building it
-  // also runs `make && make test`. No devices or extra privileges are used.
+  // The toolchain stage of the project Dockerfile (matches CI). It does not build
+  // or test the sources, so the container can be created while tests fail.
+  // No devices or extra privileges are used.
   "build": {
     "dockerfile": "../Dockerfile",
     "context": "..",
-    "target": "build"
+    "target": "toolchain"
   },
   "remoteUser": "vinograd"
 }

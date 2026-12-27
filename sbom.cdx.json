@@ -18,7 +18,7 @@
       "bom-ref": "vinograd",
       "name": "vinograd",
       "version": "3.1.0",
-      "description": "Covers Rust, Go, JavaScript and Python dependencies. C and C++ sources are listed by file with a SHA-256."
+      "description": "Covers Rust, Go, JavaScript and Python dependencies. C and C++ sources are listed by file with a SHA-256. Docker base images are listed by digest."
     }
   },
   "components": [
@@ -410,6 +410,19 @@
         {
           "alg": "SHA-256",
           "content": "d581fad7935e81134872f05a804a683479ace854c090b6d943479b8392a91157"
+        }
+      ]
+    },
+    {
+      "type": "container",
+      "bom-ref": "pkg:docker/ubuntu@sha256%3A541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09?tag=24.04",
+      "name": "ubuntu",
+      "version": "24.04",
+      "purl": "pkg:docker/ubuntu@sha256%3A541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09?tag=24.04",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09"
         }
       ]
     }
