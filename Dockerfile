@@ -98,7 +98,7 @@ RUN make && make test \
     && package=/tmp/vinograd-offline \
     && mkdir -p "$package/tools" "$package/examples" "$package/schemas" \
     && cp Makefile LICENSE "$package/" \
-    && cp tools/vinograd_offline.py tools/report.py "$package/tools/" \
+    && cp tools/vinograd_offline.py tools/vinograd_extras.py tools/report.py "$package/tools/" \
     && cp -R tools/offline_review "$package/tools/" \
     && cp -R examples/offline "$package/examples/" \
     && cp schemas/telemetry.fields.json "$package/schemas/"

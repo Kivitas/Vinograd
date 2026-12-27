@@ -68,10 +68,15 @@ def go_components() -> list[dict]:
 
 def python_components(pyproject: dict) -> list[dict]:
     out = []
-    for requirement in pyproject["project"]["dependencies"]:
+    required = list(pyproject["project"]["dependencies"])
+    optional = [item for group in pyproject["project"].get("optional-dependencies", {}).values() for item in group]
+    for requirement in required + [item for item in optional if item not in required]:
         name = re.match(r"[A-Za-z0-9._-]+", requirement).group()
-        out.append({"type": "library", "bom-ref": f"pkg:pypi/{name}", "name": name,
-                    "purl": f"pkg:pypi/{name}", "description": requirement})
+        component = {"type": "library", "bom-ref": f"pkg:pypi/{name}", "name": name,
+                     "purl": f"pkg:pypi/{name}", "description": requirement}
+        if requirement in optional:
+            component["scope"] = "optional"
+        out.append(component)
     return out
 
 

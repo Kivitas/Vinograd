@@ -772,6 +772,22 @@
       "purl": "pkg:cargo/zeroize@1.9.2"
     },
     {
+      "type": "library",
+      "bom-ref": "pkg:pypi/mcap",
+      "name": "mcap",
+      "purl": "pkg:pypi/mcap",
+      "description": "mcap",
+      "scope": "optional"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyarrow",
+      "name": "pyarrow",
+      "purl": "pkg:pypi/pyarrow",
+      "description": "pyarrow",
+      "scope": "optional"
+    },
+    {
       "type": "application",
       "bom-ref": "local:rust-guard",
       "name": "rust-guard",

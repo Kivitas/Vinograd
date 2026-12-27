@@ -4,6 +4,11 @@ version = "4.0.0"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+# Interchange exports: MCAP reading/validation and Parquet writing. Neither is
+# needed for view, report export or test runs.
+extras = ["mcap", "pyarrow"]
+
 [dependency-groups]
 dev = ["ruff", "mypy"]
 test = ["pytest", "pytest-cov", "hypothesis"]
@@ -27,7 +32,7 @@ select = ["E", "F", "W", "B", "S", "SIM", "UP", "RUF"]
 
 [tool.mypy]
 strict = true
-files = ["tools/vinograd_offline.py", "tools/report.py", "tools/validate_bundle.py"]
+files = ["tools/vinograd_offline.py", "tools/vinograd_extras.py", "tools/report.py", "tools/validate_bundle.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

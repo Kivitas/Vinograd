@@ -25,7 +25,7 @@ jobs:
           package="$RUNNER_TEMP/vinograd-offline"
           mkdir -p "$package/tools" "$package/examples" "$package/schemas"
           cp Makefile "$package/"
-          cp tools/vinograd_offline.py tools/report.py "$package/tools/"
+          cp tools/vinograd_offline.py tools/vinograd_extras.py tools/report.py "$package/tools/"
           cp -R tools/offline_review "$package/tools/"
           cp -R examples/offline "$package/examples/"
           cp schemas/telemetry.fields.json "$package/schemas/"
@@ -103,3 +103,19 @@ jobs:
           python3 -m pip install --quiet pytest==9.1.1
           export VINOGRAD_CHROME="$(node -e 'console.log(require("playwright").chromium.executablePath())')"
           python3 -m pytest tests/test_viewer_e2e.py -q
+
+  extras:
+    # Optional MCAP/Parquet interchange exporters, checked with the real readers.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install interchange extras
+        run: python -m pip install --quiet pytest==9.1.1 mcap pyarrow
+      - name: Interchange exporter tests
+        run: python -m pytest tests/test_offline_extras.py tests/test_offline_v2.py -q
+      - name: Validate the example bundle
+        run: python tools/validate_bundle.py examples/offline

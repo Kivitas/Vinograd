@@ -11,6 +11,7 @@ suites, so the binaries must be built first (both make targets do that).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -47,6 +48,11 @@ def _playwright_available() -> bool:
         return False
 
 
+def _pyarrow_available() -> bool:
+    """True when the optional pyarrow package is installed (Parquet export test)."""
+    return importlib.util.find_spec("pyarrow") is not None
+
+
 def _esbuild_available() -> bool:
     """True when the viewer build can run (node plus the local esbuild dev dependency)."""
     return bool(shutil.which("node")) and (ROOT / "tools" / "offline_review" / "node_modules" / "esbuild").exists()
@@ -81,6 +87,8 @@ ALLOWED_SKIPS = {
     "test_tampering_is_rejected_with_exit_3": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
     "test_structural_errors_and_unknown_version_exit_2": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
     "test_wrong_key_and_bad_key_file": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
+    "test_optional_mcap_python_package_reads_the_file": lambda: importlib.util.find_spec("mcap") is None,
+    "test_parquet_export_with_pyarrow": lambda: not _pyarrow_available(),
     "test_template_and_sources_stay_modular": lambda: not _esbuild_available(),
     "test_committed_page_matches_the_build": lambda: not _esbuild_available(),
     "test_unit_modules_pass": lambda: not _esbuild_available(),

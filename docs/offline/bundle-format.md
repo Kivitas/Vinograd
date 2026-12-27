@@ -102,6 +102,32 @@ writes CSV, Markdown and PDF reports stamped with the report version (1), the
 telemetry schema and the bundle version. `import` stores the parsed recording in
 the `offline_runs` table of a local SQLite file.
 
+### Interchange formats (`export --format`)
+
+`export` also writes two optional single-file formats for other tools. Both
+export the whole recording and reject `--start`, `--end`, `--speed-unit` and
+`--keep`; `--strip-location` works and, as always, no track is written.
+
+- **`--format mcap`** writes an [MCAP](https://mcap.dev/spec) file with the
+  standard library only: magic, Header, JSON-Schema schemas, one JSON-encoded
+  channel per telemetry channel (`/vinograd/telemetry/<key>`), plus
+  `/vinograd/events` and `/vinograd/status` when present, and a Data End
+  record with a CRC-32 over everything from the start of the file. Message
+  timestamps are the recording's `timestamp_us` in nanoseconds, or elapsed
+  time in nanoseconds when the CSVs have no absolute timestamps. No chunking
+  or summary index is written; readers scan the data section. Files open with
+  the `mcap` Python package (tested) and are laid out for Foxglove and
+  PlotJuggler. The file is deterministic: the same bundle gives identical
+  bytes.
+- **`--format parquet`** writes one Parquet table with `elapsed_s`,
+  `timestamp_us`, `sequence` and one float64 column per channel (nulls for
+  missing samples), plus `vinograd.*` metadata keys. It needs the optional
+  `pyarrow` package (`pip install .[extras]` or `pip install pyarrow`); without
+  it the command exits 1 with a message naming pyarrow. `events.json` and
+  `status.json` content is not included in the Parquet table.
+
+The report export is unchanged and remains the default (`--format report`).
+
 ## Schemas
 
 The JSON files of a bundle are described by JSON Schema (draft 2020-12) files in

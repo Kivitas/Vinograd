@@ -40,6 +40,14 @@ from report import REPORT_SCHEMA, validate_schema, write_pdf_lines
 TEMPLATE = Path(__file__).with_name("offline_review") / "viewer.html"
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "telemetry.fields.json"
 VERSION = 1
+
+
+def app_version() -> str:
+    """Application version from the sibling VERSION file, or "unknown" in a standalone package."""
+    try:
+        return (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "unknown"
 UNIT_FACTORS = {"m/s": 1.0, "km/h": 3.6}
 DEFAULT_KEEP = 3
 # Pages embed raw samples up to this many rows; above it only reduced levels.
@@ -963,7 +971,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     view = commands.add_parser("view", help="write a standalone HTML viewer")
-    export = commands.add_parser("export", help="publish JSON, CSV, Markdown and PDF")
+    export = commands.add_parser("export", help="publish JSON, CSV, Markdown and PDF, or MCAP/Parquet")
     ingest = commands.add_parser("import", help="save a completed recording in a local SQLite archive")
     for command in (view, export, ingest):
         command.add_argument("input", type=Path, help="bundle directory, manifest.json or legacy CSV")
@@ -973,6 +981,9 @@ def main(argv: list[str] | None = None) -> int:
     view.add_argument("--strip-location", action="store_true",
                       help="remove the recorded track from the page before writing it")
     export.add_argument("--output", type=Path, required=True)
+    export.add_argument("--format", choices=("report", "mcap", "parquet"), default="report",
+                        help="report: JSON/CSV/Markdown/PDF directory (default); "
+                             "mcap or parquet: one file for the whole recording")
     export.add_argument("--strip-location", action="store_true",
                         help="remove the recorded track from the report artifacts")
     export.add_argument("--start", type=float, help="start of analysis window in elapsed seconds")
@@ -1001,13 +1012,26 @@ def main(argv: list[str] | None = None) -> int:
                 raise ReviewError("choose a database path without a symbolic link")
             result = {"database": str(destination), "digest": import_run(data, destination)}
         else:
-            stage = "create viewer" if args.command == "view" else "export report"
             destination = protected_destination(args.input, args.output)
             if args.command == "view":
+                stage = "create viewer"
                 write_view(data, destination)
+                result = {"output": str(destination)}
+            elif args.format in ("mcap", "parquet"):
+                stage = f"export {args.format}"
+                if (args.start is not None or args.end is not None
+                        or args.speed_unit != "m/s" or args.keep != DEFAULT_KEEP):
+                    raise ReviewError(
+                        f"--format {args.format} exports the whole recording; "
+                        "do not pass --start, --end, --speed-unit or --keep"
+                    )
+                from vinograd_extras import write_interchange
+                write_interchange(data, destination, args.format, app_version())
+                result = {"output": str(destination), "format": args.format}
             else:
+                stage = "export report"
                 notices = publish_export(data, destination, args.start, args.end, args.speed_unit, args.keep)
-            result = {"output": str(destination)}
+                result = {"output": str(destination)}
     except (OSError, ValueError, OverflowError, RuntimeError, csv.Error, sqlite3.Error) as error:
         print(f"vinograd offline: {stage}: {error}", file=sys.stderr)
         return 1
