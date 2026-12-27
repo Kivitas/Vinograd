@@ -1,0 +1,16 @@
+{
+  "export_peak_rss": {
+    "rows": 1000000,
+    "max_bytes": 1330753536,
+    "measured_bytes": 887169024,
+    "headroom": 0.5,
+    "measured_with": "highest of 3 runs of tools/offline_bench_ab.py --ceiling-only, seed 20260101, all ten channels",
+    "machine": {
+      "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+      "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+      "cpus": 4,
+      "memory_gib": 15,
+      "python": "3.13.18"
+    }
+  }
+}
