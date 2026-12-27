@@ -18,7 +18,7 @@ python3 tools/vinograd_offline.py export examples/offline --output build/offline
 python3 tools/vinograd_offline.py export examples/offline --output build/offline-demo/selection --start 0.5 --end 3.5 --speed-unit km/h
 ```
 
-Exports contain CSV, Markdown, and PDF reports. Choose a new output directory name or reuse a previous Vinograd export. The export path is a symbolic link to a completed generation, so a failed rerun preserves the last successful report. Selection times are elapsed seconds from the first telemetry sample.
+Exports contain `report.json` (machine-readable, validated against [`schemas/report.schema.json`](schemas/report.schema.json)) plus CSV, Markdown, and PDF reports rendered from it. Output is byte-identical on rerun; set `SOURCE_DATE_EPOCH` to stamp a real date. Choose a new output directory name or reuse a previous Vinograd export. The export path is a symbolic link to a completed generation, so a failed rerun preserves the last successful report; `--keep N` (default 3) keeps that many completed generations. Selection times are elapsed seconds from the first telemetry sample.
 
 To review a supported telemetry-only CSV, pass the file in place of `examples/offline`. To keep a completed local copy in SQLite, use `python3 tools/vinograd_offline.py import examples/offline --database build/offline-demo/runs.sqlite`.
 

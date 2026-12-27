@@ -43,7 +43,7 @@ jobs:
         run: |
           demo="$RUNNER_TEMP/vinograd-offline/build/offline-demo"
           mkdir -p build/offline-artifacts
-          for path in review.html report/report.csv report/report.md report/report.pdf; do
+          for path in review.html report/report.json report/report.csv report/report.md report/report.pdf; do
             test -s "$demo/$path"
             cp "$demo/$path" build/offline-artifacts/
           done

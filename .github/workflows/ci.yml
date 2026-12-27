@@ -88,6 +88,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # Pinned Python tooling in a venv placed first on PATH, so `python3` in make
+      # targets resolves to it.
+      - name: Python tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --quiet pytest==9.1.1 pytest-cov==7.1.0 hypothesis==6.179.0 ruff==0.16.9 mypy==2.3.1
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+
       - name: Unit, self, hardware & integration tests
         run: make test && make hardware-check
 
@@ -96,15 +104,23 @@ jobs:
 
       # Re-runs the Python tests only to get a machine-readable report. pytest goes
       # into a throwaway venv outside the checkout; if it cannot be installed, skip.
-      - name: Python tests (JUnit XML)
+      - name: Python tests, coverage gate and JUnit XML
         if: ${{ !cancelled() }}
         run: |
-          venv="$RUNNER_TEMP/junit-venv"
-          if python3 -m venv "$venv" && "$venv/bin/pip" install --quiet pytest==9.2.0; then
-            "$venv/bin/python" -m pytest tests -p no:cacheprovider --junitxml=build/junit/python.xml
-          else
-            echo "pytest unavailable; skipping JUnit XML"
-          fi
+          make py-test
+          python3 -m pytest tests -q -p no:cacheprovider --junitxml=build/junit/python.xml
+
+      - name: Cross-language golden vectors
+        if: ${{ !cancelled() }}
+        run: make vectors
+
+      - name: ASan + UBSan (C HAL tests and sim-engine selftest)
+        if: ${{ !cancelled() }}
+        run: make sanitize
+
+      - name: Generated facts are current
+        if: ${{ !cancelled() }}
+        run: make facts-check
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -126,9 +142,37 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Lint
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.22"
+          cache-dependency-path: host-services/go-orchestrator/go.mod
+
+      # Pinned Python tooling in a venv placed first on PATH, so `python3` in make
+      # targets resolves to it.
+      - name: Python tools
         run: |
-          if make -n lint >/dev/null 2>&1; then make lint; else echo "no lint target yet"; fi
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --quiet pytest==9.1.1 pytest-cov==7.1.0 hypothesis==6.179.0 ruff==0.16.9 mypy==2.3.1
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+
+      - name: Python lint (ruff, mypy --strict on offline modules)
+        run: make lint
+
+      - name: Rust lint (clippy -D warnings, rustfmt)
+        if: ${{ !cancelled() }}
+        run: make rust-lint
+
+      - name: Go lint (go vet, staticcheck)
+        if: ${{ !cancelled() }}
+        run: |
+          # staticcheck is optional in go-lint; a toolchain mismatch only skips it.
+          go install honnef.co/go/tools/cmd/staticcheck@latest || echo "staticcheck install failed; go-lint will skip it"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          PATH="$(go env GOPATH)/bin:$PATH" make go-lint
 
   acceptance:
     needs: build
