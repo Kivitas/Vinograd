@@ -97,6 +97,14 @@ jobs:
           "$RUNNER_TEMP/py/bin/pip" install --quiet -r requirements-dev.txt
           echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
 
+      # Browser tests (viewer rendering, downsampling, axe accessibility) need
+      # Playwright's Chromium; without it they skip and facts-check fails.
+      - name: Playwright Chromium for browser tests
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+
       - name: Unit, self, hardware & integration tests
         run: make test && make hardware-check
 
