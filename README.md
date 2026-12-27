@@ -24,6 +24,8 @@ To review a supported telemetry-only CSV, pass the file in place of `examples/of
 
 Run `make offline-demo` to build the HTML and reports together, `make offline-test` for the Python checks, or `make offline-bench` for a synthetic performance baseline. See [the sample bundle](examples/offline) and [the improvement plan](plan.md).
 
+For every option, the bundle checks, the benchmark targets and common error messages, see the [offline user guide](docs/offline/user-guide.md).
+
 To include browser time to the first chart draw, use a Python environment with Playwright and supply a local Chromium executable with `python3 tools/vinograd_offline_benchmark.py --browser chromium --output build/offline-benchmark.json`.
 
 > ## ⚠ EXPERIMENT — NOT FLIGHT SOFTWARE
