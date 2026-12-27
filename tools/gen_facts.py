@@ -77,6 +77,10 @@ def _chrome_available() -> bool:
 # Skips tolerated by the check: test name -> condition under which it is expected.
 ALLOWED_SKIPS = {
     "test_browser_enforces_csp_and_draws_charts": lambda: not _playwright_available(),
+    "test_seal_writes_aead_envelope_and_open_roundtrips": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
+    "test_tampering_is_rejected_with_exit_3": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
+    "test_structural_errors_and_unknown_version_exit_2": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
+    "test_wrong_key_and_bad_key_file": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
     "test_template_and_sources_stay_modular": lambda: not _esbuild_available(),
     "test_committed_page_matches_the_build": lambda: not _esbuild_available(),
     "test_unit_modules_pass": lambda: not _esbuild_available(),

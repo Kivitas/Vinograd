@@ -60,15 +60,27 @@ Unknown keys are ignored; out-of-range values are rejected with a reason.
 
 ## 4. Wire formats
 
-**Sealed envelope (`TSE1`)**
+**Sealed envelope (`TSE1`), format version 2 (current)**
 
 ```
-"TSE1" | u8 version=1 | nonce[16] | u32le ciphertext_len | ciphertext | tag[32]
+"TSE1" | u8 version=2 | nonce[12] | u32le ciphertext_len | ciphertext | tag[16]
+```
+
+`ciphertext || tag = ChaCha20-Poly1305(key=master, nonce, plaintext,
+aad = "TSE1" || u8 version || u32le ciphertext_len)`. `rust-guard seal`
+writes this format. `open` accepts it and exits 3 on authentication failure.
+
+**Sealed envelope, legacy format versions 0 and 1 (read-only, deprecated)**
+
+```
+"TSE1" | u8 version=0|1 | nonce[16] | u32le ciphertext_len | ciphertext | tag[32]
 ```
 
 `enc_key = SHA256(master || "enc")`, `mac_key = SHA256(master || "mac")`;
 `tag = HMAC-SHA256(mac_key, magic||version||nonce||len||ciphertext)`;
 ciphertext = AES-256-CTR with counter block `nonce[0..12] || be32(index)`.
+`open` prints a deprecation warning and `"deprecated_format":true`; re-seal
+with `rust-guard seal` to upgrade.
 
 **Frame (`TSF1`)**
 

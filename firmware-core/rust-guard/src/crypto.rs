@@ -17,6 +17,18 @@
 //!   tag = HMAC-SHA256(mac_key, header || nonce || ciphertext)
 //! CTR blocks are nonce[0..12] || BE32(counter), so a 96-bit random
 //! nonce keeps counter blocks unique per message.
+//!
+//! Envelope format versions:
+//!   2 (default) ChaCha20-Poly1305 AEAD (RFC 8439) from the pinned
+//!               `chacha20poly1305` crate. The AAD is
+//!               magic || version || ciphertext length, so editing the
+//!               version byte or the length fails authentication.
+//!   1, 0        Legacy AES-256-CTR + HMAC-SHA256. Read-only, deprecated;
+//!               still accepted so existing sealed telemetry can be opened
+//!               and resealed with `seal`.
+
+use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 
 pub struct Sha256 {
     state: [u32; 8],
@@ -344,24 +356,110 @@ pub fn derive_keys(master: &[u8; 32]) -> ([u8; 32], [u8; 32]) {
     (sha256(&enc_input), sha256(&mac_input))
 }
 
-pub fn seal(master: &[u8; 32], nonce: [u8; 16], plaintext: &[u8]) -> Sealed {
+pub const ENVELOPE_VERSION_LEGACY: u8 = 1;
+pub const ENVELOPE_VERSION_AEAD: u8 = 2;
+pub const AEAD_NONCE_LEN: usize = 12;
+pub const AEAD_TAG_LEN: usize = 16;
+
+/// ChaCha20-Poly1305 sealed blob (envelope format version 2).
+pub struct SealedAead {
+    pub nonce: [u8; AEAD_NONCE_LEN],
+    pub ciphertext: Vec<u8>,
+    pub tag: [u8; AEAD_TAG_LEN],
+}
+
+/// Additional authenticated data: magic || format version || ciphertext
+/// length (little-endian u32). The version byte is authenticated, so a
+/// downgrade or a version edit cannot be accepted.
+pub fn aead_aad(version: u8, ciphertext_len: usize) -> [u8; 9] {
+    let mut aad = [0u8; 9];
+    aad[..4].copy_from_slice(ENVELOPE_MAGIC);
+    aad[4] = version;
+    aad[5..].copy_from_slice(&(ciphertext_len as u32).to_le_bytes());
+    aad
+}
+
+pub fn seal_aead(
+    master: &[u8; 32],
+    nonce: [u8; AEAD_NONCE_LEN],
+    plaintext: &[u8],
+) -> Result<SealedAead, String> {
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(master));
+    let aad = aead_aad(ENVELOPE_VERSION_AEAD, plaintext.len());
+    let mut combined = cipher
+        .encrypt(
+            Nonce::from_slice(&nonce),
+            Payload {
+                msg: plaintext,
+                aad: &aad,
+            },
+        )
+        .map_err(|_| "seal_failed".to_string())?;
+    if combined.len() < AEAD_TAG_LEN {
+        return Err("seal_failed".to_string());
+    }
+    let tag_start = combined.len() - AEAD_TAG_LEN;
+    let tag_bytes = combined.split_off(tag_start);
+    let mut tag = [0u8; AEAD_TAG_LEN];
+    tag.copy_from_slice(&tag_bytes);
+    Ok(SealedAead {
+        nonce,
+        ciphertext: combined,
+        tag,
+    })
+}
+
+pub fn open_aead(master: &[u8; 32], sealed: &SealedAead) -> Result<Vec<u8>, String> {
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(master));
+    let aad = aead_aad(ENVELOPE_VERSION_AEAD, sealed.ciphertext.len());
+    let mut combined = Vec::with_capacity(sealed.ciphertext.len() + AEAD_TAG_LEN);
+    combined.extend_from_slice(&sealed.ciphertext);
+    combined.extend_from_slice(&sealed.tag);
+    cipher
+        .decrypt(
+            Nonce::from_slice(&sealed.nonce),
+            Payload {
+                msg: &combined,
+                aad: &aad,
+            },
+        )
+        .map_err(|_| "integrity_tag_mismatch".to_string())
+}
+
+/// Legacy AES-256-CTR + HMAC-SHA256 sealing, kept for tests and tooling.
+/// Production sealing uses `seal_aead`.
+pub fn legacy_seal(master: &[u8; 32], nonce: [u8; 16], plaintext: &[u8]) -> Sealed {
+    legacy_seal_version(master, nonce, plaintext, ENVELOPE_VERSION_LEGACY)
+}
+
+pub fn legacy_seal_version(
+    master: &[u8; 32],
+    nonce: [u8; 16],
+    plaintext: &[u8],
+    version: u8,
+) -> Sealed {
     let (enc_key, mac_key) = derive_keys(master);
     let ciphertext = aes256_ctr(&enc_key, &nonce, plaintext);
     let mut mac_input = Vec::with_capacity(4 + 1 + 16 + 4 + ciphertext.len());
     mac_input.extend_from_slice(ENVELOPE_MAGIC);
-    mac_input.push(1); // format version
+    mac_input.push(version);
     mac_input.extend_from_slice(&nonce);
     mac_input.extend_from_slice(&(ciphertext.len() as u32).to_le_bytes());
     mac_input.extend_from_slice(&ciphertext);
     let tag = hmac_sha256(&mac_key, &mac_input);
-    Sealed { nonce, ciphertext, tag }
+    Sealed {
+        nonce,
+        ciphertext,
+        tag,
+    }
 }
 
-pub fn open(master: &[u8; 32], sealed: &Sealed) -> Result<Vec<u8>, String> {
+/// Deprecated read path for envelope versions 0 and 1.
+pub fn legacy_open(master: &[u8; 32], sealed: &Sealed, version: u8) -> Result<Vec<u8>, String> {
     let (_, mac_key) = derive_keys(master);
     let mut mac_input = Vec::with_capacity(4 + 1 + 16 + 4 + sealed.ciphertext.len());
     mac_input.extend_from_slice(ENVELOPE_MAGIC);
-    mac_input.push(1);
+    mac_input.push(version);
     mac_input.extend_from_slice(&sealed.nonce);
     mac_input.extend_from_slice(&(sealed.ciphertext.len() as u32).to_le_bytes());
     mac_input.extend_from_slice(&sealed.ciphertext);
@@ -438,12 +536,12 @@ pub fn selftest() -> Vec<String> {
         failures.push("aes256_fips197_vector".to_string());
     }
 
-    // CTR roundtrip + tamper detection
+    // Legacy CTR+HMAC round-trip + tamper detection (read-only format)
     let nonce = [7u8; 16];
-    let sealed = seal(&key32, nonce, b"telemetry record payload");
-    match open(&key32, &sealed) {
+    let sealed = legacy_seal(&key32, nonce, b"telemetry record payload");
+    match legacy_open(&key32, &sealed, ENVELOPE_VERSION_LEGACY) {
         Ok(pt) if pt == b"telemetry record payload" => {}
-        _ => failures.push("envelope_roundtrip".to_string()),
+        _ => failures.push("legacy_envelope_roundtrip".to_string()),
     }
     let mut tampered = Sealed {
         nonce: sealed.nonce,
@@ -451,9 +549,166 @@ pub fn selftest() -> Vec<String> {
         tag: sealed.tag,
     };
     tampered.ciphertext[0] ^= 0xff;
-    if open(&key32, &tampered).is_ok() {
-        failures.push("envelope_accepts_tamper".to_string());
+    if legacy_open(&key32, &tampered, ENVELOPE_VERSION_LEGACY).is_ok() {
+        failures.push("legacy_envelope_accepts_tamper".to_string());
+    }
+
+    // RFC 8439 section 2.8.2 AEAD test vector (ChaCha20-Poly1305)
+    let rfc_key = from_hex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f")
+        .expect("hex");
+    let mut rfc_key32 = [0u8; 32];
+    rfc_key32.copy_from_slice(&rfc_key);
+    let rfc_nonce = from_hex("070000004041424344454647").expect("hex");
+    let rfc_aad = from_hex("50515253c0c1c2c3c4c5c6c7").expect("hex");
+    let rfc_plain = b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
+    let rfc_expected_ct = from_hex(
+        "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6\
+         3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36\
+         92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc\
+         3ff4def08e4b7a9de576d26586cec64b6116",
+    )
+    .expect("hex");
+    let rfc_expected_tag = from_hex("1ae10b594f09e26a7e902ecbd0600691").expect("hex");
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(&rfc_key32));
+    match cipher.encrypt(
+        Nonce::from_slice(&rfc_nonce),
+        Payload {
+            msg: rfc_plain,
+            aad: &rfc_aad,
+        },
+    ) {
+        Ok(out) => {
+            if out.len() != rfc_expected_ct.len() + AEAD_TAG_LEN
+                || out[..rfc_expected_ct.len()] != rfc_expected_ct[..]
+                || out[rfc_expected_ct.len()..] != rfc_expected_tag[..]
+            {
+                failures.push("aead_rfc8439_vector".to_string());
+            }
+        }
+        Err(_) => failures.push("aead_rfc8439_vector".to_string()),
+    }
+
+    // AEAD envelope round-trip, tamper and version binding
+    let nonce12 = [9u8; AEAD_NONCE_LEN];
+    match seal_aead(&key32, nonce12, b"telemetry record payload") {
+        Ok(aead) => match open_aead(&key32, &aead) {
+            Ok(pt) if pt == b"telemetry record payload" => {}
+            _ => failures.push("aead_envelope_roundtrip".to_string()),
+        },
+        Err(_) => failures.push("aead_envelope_roundtrip".to_string()),
+    }
+    if let Ok(aead) = seal_aead(&key32, nonce12, b"telemetry record payload") {
+        let bad_ct = SealedAead {
+            nonce: aead.nonce,
+            ciphertext: aead.ciphertext.clone(),
+            tag: aead.tag,
+        };
+        let mut bad_ct = bad_ct;
+        bad_ct.ciphertext[0] ^= 0xff;
+        if open_aead(&key32, &bad_ct).is_ok() {
+            failures.push("aead_envelope_accepts_tamper".to_string());
+        }
+        let mut bad_tag = SealedAead {
+            nonce: aead.nonce,
+            ciphertext: aead.ciphertext.clone(),
+            tag: aead.tag,
+        };
+        bad_tag.tag[0] ^= 0xff;
+        if open_aead(&key32, &bad_tag).is_ok() {
+            failures.push("aead_envelope_accepts_bad_tag".to_string());
+        }
+        // Re-labelling the ciphertext as a legacy version must fail: the
+        // version byte is part of the authenticated data.
+        let mut combined = aead.ciphertext.clone();
+        combined.extend_from_slice(&aead.tag);
+        let version_one_aad = aead_aad(ENVELOPE_VERSION_LEGACY, aead.ciphertext.len());
+        let downgraded = cipher.decrypt(
+            Nonce::from_slice(&aead.nonce),
+            Payload {
+                msg: &combined,
+                aad: &version_one_aad,
+            },
+        );
+        if downgraded.is_ok() {
+            failures.push("aead_version_not_authenticated".to_string());
+        }
     }
 
     failures
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key() -> [u8; 32] {
+        [0x42u8; 32]
+    }
+
+    #[test]
+    fn rfc8439_aead_vector() {
+        let key_bytes = from_hex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f")
+            .expect("hex");
+        let mut key32 = [0u8; 32];
+        key32.copy_from_slice(&key_bytes);
+        let nonce = from_hex("070000004041424344454647").expect("hex");
+        let aad = from_hex("50515253c0c1c2c3c4c5c6c7").expect("hex");
+        let plain = b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&key32));
+        let out = cipher
+            .encrypt(Nonce::from_slice(&nonce), Payload { msg: plain, aad: &aad })
+            .expect("encrypt");
+        assert_eq!(
+            to_hex(&out[..out.len() - AEAD_TAG_LEN]),
+            "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6\
+             3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36\
+             92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc\
+             3ff4def08e4b7a9de576d26586cec64b6116"
+        );
+        assert_eq!(to_hex(&out[out.len() - AEAD_TAG_LEN..]), "1ae10b594f09e26a7e902ecbd0600691");
+    }
+
+    #[test]
+    fn aead_envelope_roundtrip_and_tamper() {
+        let sealed = seal_aead(&key(), [5u8; AEAD_NONCE_LEN], b"payload").expect("seal");
+        assert_eq!(open_aead(&key(), &sealed).expect("open"), b"payload");
+        assert!(open_aead(&[0u8; 32], &sealed).is_err());
+        let mut bad = SealedAead {
+            nonce: sealed.nonce,
+            ciphertext: sealed.ciphertext,
+            tag: sealed.tag,
+        };
+        bad.tag[0] ^= 1;
+        assert!(open_aead(&key(), &bad).is_err());
+    }
+
+    #[test]
+    fn legacy_envelope_still_opens_with_matching_version_byte() {
+        for version in [0u8, ENVELOPE_VERSION_LEGACY] {
+            let sealed = legacy_seal_version(&key(), [3u8; 16], b"old telemetry", version);
+            let mut mac_input = Vec::new();
+            mac_input.extend_from_slice(ENVELOPE_MAGIC);
+            mac_input.push(version);
+            mac_input.extend_from_slice(&sealed.nonce);
+            mac_input.extend_from_slice(&(sealed.ciphertext.len() as u32).to_le_bytes());
+            mac_input.extend_from_slice(&sealed.ciphertext);
+            let (_, mac_key) = derive_keys(&key());
+            assert_eq!(hmac_sha256(&mac_key, &mac_input), sealed.tag);
+            assert_eq!(
+                legacy_open(&key(), &sealed, version).expect("legacy open"),
+                b"old telemetry"
+            );
+            let other = if version == 0 { 1 } else { 0 };
+            assert!(legacy_open(&key(), &sealed, other).is_err());
+        }
+    }
+
+    #[test]
+    fn aead_aad_binds_magic_version_and_length() {
+        let base = aead_aad(ENVELOPE_VERSION_AEAD, 10);
+        assert_eq!(&base[..4], ENVELOPE_MAGIC);
+        assert_eq!(base[4], 2);
+        assert_ne!(base, aead_aad(ENVELOPE_VERSION_LEGACY, 10));
+        assert_ne!(base, aead_aad(ENVELOPE_VERSION_AEAD, 11));
+    }
 }

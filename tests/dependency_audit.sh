@@ -11,16 +11,21 @@ cd "$(dirname "$0")/.."
 
 fail() { echo "DEPENDENCY AUDIT FAIL: $1" >&2; exit 1; }
 
-# 1. Rust: empty dependency table.
+# 1. Rust: exactly one pinned AEAD crate, locked and policy-checked.
 python3 - <<'PY' || exit 1
-import pathlib, re
-text = pathlib.Path("firmware-core/rust-guard/Cargo.toml").read_text()
-m = re.search(r"\[dependencies\](.*?)(\n\[|\Z)", text, re.S)
-body = (m.group(1) if m else "").strip()
-if body and not body.startswith("#"):
-    print(f"rust dependencies not empty: {body!r}")
+import pathlib, tomllib
+deps = tomllib.loads(pathlib.Path("firmware-core/rust-guard/Cargo.toml").read_text()).get("dependencies", {})
+if deps != {"chacha20poly1305": "=0.10.1"}:
+    print(f"unexpected rust dependencies: {deps!r}")
     raise SystemExit(1)
-print("rust: zero external crates")
+lock = pathlib.Path("firmware-core/rust-guard/Cargo.lock").read_text()
+if 'name = "chacha20poly1305"\nversion = "0.10.1"' not in lock:
+    print("Cargo.lock does not pin chacha20poly1305 0.10.1")
+    raise SystemExit(1)
+if not pathlib.Path("firmware-core/rust-guard/deny.toml").is_file():
+    print("missing cargo-deny policy firmware-core/rust-guard/deny.toml")
+    raise SystemExit(1)
+print("rust: 1 pinned AEAD crate (chacha20poly1305 =0.10.1) + deny.toml")
 PY
 
 # 2. Python: no third-party imports outside stdlib.
@@ -72,17 +77,22 @@ if bad:
 print("python: standard library only")
 PY
 
-# 3. npm lockfile pins every dependency.
-test -f host-services/typescript-tooling/package-lock.json || fail "missing package-lock.json"
+# 3. npm lockfiles pin every dependency.
+for lock in host-services/typescript-tooling/package-lock.json tools/offline_review/package-lock.json; do
+  test -f "$lock" || fail "missing $lock"
+done
 python3 - <<'PY' || exit 1
 import json
-lock = json.load(open("host-services/typescript-tooling/package-lock.json"))
-pkgs = {k: v for k, v in lock.get("packages", {}).items() if k.startswith("node_modules/")}
-unpinned = [k for k, v in pkgs.items() if not v.get("version")]
-if unpinned:
-    print("unpinned npm packages: " + ", ".join(unpinned))
-    raise SystemExit(1)
-print(f"npm: {len(pkgs)} packages pinned")
+total = 0
+for path in ("host-services/typescript-tooling/package-lock.json", "tools/offline_review/package-lock.json"):
+    lock = json.load(open(path))
+    pkgs = {k: v for k, v in lock.get("packages", {}).items() if k.startswith("node_modules/")}
+    unpinned = [k for k, v in pkgs.items() if not v.get("version")]
+    if unpinned:
+        print(f"unpinned npm packages in {path}: " + ", ".join(unpinned))
+        raise SystemExit(1)
+    total += len(pkgs)
+print(f"npm: {total} packages pinned")
 PY
 
 # 4. Secret scan: high-signal patterns only, to avoid noise.

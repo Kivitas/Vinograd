@@ -2,9 +2,11 @@
 name = "rust-guard"
 version = "0.1.0"
 edition = "2021"
-description = "Memory-safe telemetry validator (std-only, no network dependencies)"
+description = "Memory-safe telemetry validator (std-only validation; one pinned AEAD crate)"
 license = "MIT"
 
-# Std-only by design: the reproducible build needs no crates.io access,
-# which matters for offline/custom-board build environments.
+# One pinned, audited AEAD crate (RustCrypto ChaCha20-Poly1305, RFC 8439).
+# Everything else stays std-only. The version is exact ("=") so Cargo.lock,
+# the SBOM and cargo-deny review the same tree on every machine.
 [dependencies]
+chacha20poly1305 = "=0.10.1"

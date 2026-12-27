@@ -95,7 +95,7 @@ reconstruction is therefore file-driven.
 `rust-guard` is the trust boundary between simulation and storage:
 
 1. **Validate** every row against generated bounds and monotonicity.
-2. **Seal** telemetry with AES-256-CTR + HMAC-SHA256 (encrypt-then-MAC).
+2. **Seal** telemetry with ChaCha20-Poly1305 AEAD (envelope format 2; legacy AES-256-CTR + HMAC-SHA256 stays readable read-only).
 3. **Audit** with a SHA-256 hash chain that detects edits, removals and
    reordering.
 4. **Frame** internal messages with schema version, sequence and HMAC so

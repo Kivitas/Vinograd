@@ -37,11 +37,14 @@ See [UPGRADING.md](UPGRADING.md) for the steps.
   search/jump, deep links, a data-quality panel, and bundle checksum
   verification with an "Unverified" banner.
 - `docs/offline/privacy.md` and `docs/offline/accessibility.md`.
-- AEAD envelope (`chacha20poly1305`) with RFC 8439 known-answer tests and an
-  authenticated format version byte; the old CTR+HMAC format stays readable
-  as deprecated version 0.
-- `cargo deny` configuration and CI jobs for hardware build, fuzzing,
-  MCAP/Parquet extras and benchmarks.
+- AEAD envelope: `rust-guard seal` writes format version 2
+  (ChaCha20-Poly1305 from the pinned `chacha20poly1305 = "=0.10.1"` crate,
+  RFC 8439 known-answer test, version byte and length in the authenticated
+  data). The old AES-256-CTR + HMAC format (versions 0 and 1) stays readable
+  read-only and is flagged deprecated on `open`. Key sources are documented
+  in `docs/security.md`.
+- `firmware-core/rust-guard/deny.toml` and CI jobs for hardware build,
+  fuzzing, MCAP/Parquet extras and benchmarks.
 
 ### Changed
 
