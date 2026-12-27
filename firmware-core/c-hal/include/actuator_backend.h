@@ -113,6 +113,7 @@ typedef struct {
 
 /* Non-blocking drain of serial RX; returns number of newly parsed node frames. */
 int hal_backend_poll_node(hal_backend_t *b, hal_node_reading_t *out);
+int hal_backend_fuzz_node_json(const char *line);
 
 /* ---- frame encoding (public so host tools and tests can verify) ---- */
 
@@ -122,6 +123,7 @@ int hal_backend_poll_node(hal_backend_t *b, hal_node_reading_t *out);
  * CRC-32 covers the text before the final comma. CR/LF terminated. */
 int hal_backend_encode_frame(uint64_t seq, const hal_actuator_cmd_t *c,
                              char *buf, size_t cap);
+int hal_backend_parse_vg1(const char *frame);
 
 /* Standard hobby PWM: 1000..2000 us pulse. */
 int hal_backend_throttle_us(double throttle_pct);          /* 0..100 */

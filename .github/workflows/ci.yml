@@ -250,6 +250,25 @@ jobs:
           clang-tidy firmware-core/c-hal/src/actuators.c firmware-core/c-hal/src/actuator_backend.c \
             -- -std=c11 -Ifirmware-core/c-hal/include
 
+      - name: Native fuzz harness compile and smoke
+        run: |
+          sudo apt-get install -y -qq clang
+          clang -fsanitize=fuzzer,address -g -std=c11 -DVINOGRAD_HARDWARE=1 \
+            -Ifirmware-core/c-hal/include \
+            firmware-core/c-hal/fuzz/node_json.c firmware-core/c-hal/src/actuator_backend.c \
+            firmware-core/c-hal/src/health.c -lm -o /tmp/node_json_fuzz
+          clang -fsanitize=fuzzer,address -g -std=c11 -DVINOGRAD_HARDWARE=1 \
+            -Ifirmware-core/c-hal/include \
+            firmware-core/c-hal/fuzz/vg1_frame.c firmware-core/c-hal/src/actuator_backend.c \
+            firmware-core/c-hal/src/health.c -lm -o /tmp/vg1_frame_fuzz
+          clang++ -fsanitize=fuzzer,address -g -std=c++17 \
+            -Isimulation/cpp-engine/include -Ifirmware-core/c-hal/include \
+            firmware-core/cpp-engine/fuzz/tsr1_replay.cpp simulation/cpp-engine/src/recorder.cpp \
+            -o /tmp/tsr1_replay_fuzz
+          /tmp/node_json_fuzz -max_total_time=10
+          /tmp/vg1_frame_fuzz -max_total_time=10
+          /tmp/tsr1_replay_fuzz -max_total_time=10
+
   acceptance:
     needs: build
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')

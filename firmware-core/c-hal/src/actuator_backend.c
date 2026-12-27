@@ -112,6 +112,19 @@ int hal_backend_encode_frame(uint64_t seq, const hal_actuator_cmd_t *c,
     return n + m;
 }
 
+int hal_backend_parse_vg1(const char *frame) {
+    if (!frame) return 0;
+    const char *comma = strrchr(frame, ',');
+    if (!comma || comma == frame) return 0;
+    if (strncmp(frame, "VG1,", 4) != 0) return 0;
+    char *end = NULL;
+    unsigned long got = strtoul(comma + 1, &end, 16);
+    if (end == comma + 1) return 0;
+    const size_t prefix_len = (size_t)(comma - frame);
+    const uint32_t recomputed = hal_crc32(frame, prefix_len);
+    return recomputed == (uint32_t)got ? 1 : 0;
+}
+
 /* ---------------- NULL ---------------- */
 
 static void null_write(hal_backend_t *b) { b->frames++; }
@@ -484,6 +497,13 @@ static int parse_node_json_line(const char *line, hal_node_reading_t *node) {
     node->valid = 1;
     node->rx_frames++;
     return 1;
+}
+
+int hal_backend_fuzz_node_json(const char *line) {
+    if (!line) return 0;
+    hal_node_reading_t node;
+    memset(&node, 0, sizeof(node));
+    return parse_node_json_line(line, &node);
 }
 
 int hal_backend_poll_node(hal_backend_t *b, hal_node_reading_t *out) {

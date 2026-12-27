@@ -101,7 +101,7 @@ $(BIN)/rust-guard: firmware-core/rust-guard/src/*.rs firmware-core/rust-guard/Ca
 # ---- Java ----
 $(BIN)/telemetry-monitor $(BIN)/java-selftest &: host-services/java-supervisory/*.java
 	@mkdir -p $(BIN) build/java-classes
-	javac -Xlint:all -Werror -d build/java-classes host-services/java-supervisory/*.java
+	javac -Xlint:all -Werror -d build/java-classes host-services/java-supervisory/Authority.java host-services/java-supervisory/Fields.java host-services/java-supervisory/Main.java host-services/java-supervisory/Rbac.java host-services/java-supervisory/SelfTest.java host-services/java-supervisory/TelemetryReport.java
 	@printf '#!/bin/sh\nexec java -cp "%s/build/java-classes" Main report "$$@"\n' "$(CURDIR)" > $(BIN)/telemetry-monitor
 	@printf '#!/bin/sh\nexec java -cp "%s/build/java-classes" Main selftest "$$@"\n' "$(CURDIR)" > $(BIN)/java-selftest
 	@chmod +x $(BIN)/telemetry-monitor $(BIN)/java-selftest
