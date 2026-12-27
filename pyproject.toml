@@ -19,6 +19,8 @@ select = ["E", "F", "W", "B", "S", "SIM", "UP", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 # Tests and the spike launch node/Playwright with argv lists they build themselves.
 "tests/**" = ["S101", "S603"]
+# Browser-check expressions are embedded JavaScript; long lines are clearer unsplit.
+"tests/test_viewer_e2e.py" = ["E501"]
 "tools/viewer_spike.py" = ["S603"]
 # Written by the codegen step (make codegen); do not reformat by hand.
 "tools/generated_*.py" = ["E501"]

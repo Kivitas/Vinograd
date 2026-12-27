@@ -24,6 +24,10 @@ publishes the location of the recording site.
   is a quick sanity check. The export's `report.json` lists the track under
   `artifacts`.
 
+- **Checksums are not signatures.** The optional manifest `files` map detects
+  corruption and edits after export, but it travels inside the same bundle. It
+  does not prove who exported the bundle.
+
 ## What is not protected
 
 The bundle itself is unchanged by a view or export. If the source bundle is

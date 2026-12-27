@@ -3,6 +3,8 @@
 #   make offline-demo  build the standalone review page and sample reports
 #   make offline-test  run the standalone Python review tests
 #   make offline-bench measure offline import, page generation, and export
+#   make viewer-build  rebuild the single-file review page from tools/offline_review/src
+#   make viewer-test   rebuild it and run the viewer unit tests (needs npm ci --prefix tools/offline_review)
 #   make test       unit tests + cross-language integration + schema check
 #   make acceptance full acceptance suite (11 tests incl. stress/restart)
 #   make bench      throughput benchmark (records/sec, measured)
@@ -38,7 +40,7 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check hardware-build hardware-test offline-demo offline-test offline-bench linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint bundle-schemas
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check hardware-build hardware-test offline-demo offline-test offline-bench viewer-build viewer-test linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint bundle-schemas
 all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
@@ -179,6 +181,13 @@ offline-test:
 
 offline-bench:
 	python3 tools/vinograd_offline_benchmark.py --output build/offline-benchmark.json
+
+viewer-build:
+	node tools/build_viewer.mjs
+
+viewer-test: viewer-build
+	node tools/build_viewer.mjs --test
+	node --test build/viewer-unit.mjs
 
 linkcheck:
 	python3 tools/check_links.py

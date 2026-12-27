@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="__VINOGRAD_CSP__">
+<meta charset="utf-8">
+<meta name="third-party-licenses" content="No third-party runtime code. Build tooling: esbuild (MIT), build time only.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vinograd / Offline review</title>
+<style>
+:root {
+  color-scheme: dark;
+  --background: #111718;
+  --panel: #1a2325;
+  --inset: #141d1f;
+  --border: #354447;
+  --ink: #f1f4ed;
+  --muted: #b0c1bf;
+  --mint: #a7e8be;
+  --gold: #f3cf86;
+  --track: #8dcdf0;
+  --radius: 14px;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--ink); line-height: 1.45; }
+main { max-width: 1460px; margin: auto; padding: clamp(16px, 3vw, 46px); }
+header { padding-bottom: 24px; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
+.brand, dt { text-transform: uppercase; letter-spacing: .11em; font-size: .72rem; font-weight: 700; color: var(--mint); }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(2.1rem, 4.8vw, 4.2rem); line-height: 1.08; letter-spacing: -.05em; margin: 5px 0 12px; overflow-wrap: anywhere; }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1rem; }
+small, .muted { color: var(--muted); font-size: .86rem; }
+.mono, output, td.num, input[type=number] { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: clamp(13px, 2vw, 22px); }
+.panel + .panel { margin-top: 18px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 18px; }
+.controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+section > .controls, .subsection { margin-top: 12px; }
+button, input, select { font: inherit; color: inherit; }
+button, input[type=number], select { background: var(--inset); border: 1px solid #53676b; border-radius: 7px; min-height: 38px; padding: 5px 9px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--mint); }
+button:disabled { opacity: .58; cursor: default; }
+.primary { background: var(--mint); color: #122019; border-color: var(--mint); font-weight: 750; min-width: 75px; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+input[type=number] { width: 7.5em; }
+input { accent-color: #92d9b0; }
+input[type=range] { width: 100%; height: 30px; margin: 0; cursor: pointer; }
+label { display: inline-flex; align-items: baseline; gap: 6px; }
+label:has(input[type=checkbox]) { align-items: center; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { padding: 0; font-weight: 700; }
+summary { cursor: pointer; font-weight: 650; }
+#notice { border-left: 3px solid var(--gold); padding-left: 12px; color: var(--gold); margin-top: 12px; }
+#notice ul { margin: 4px 0 0; padding-left: 19px; overflow-wrap: anywhere; }
+#readout { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#selected-time { font-size: 1.35rem; font-weight: 750; }
+#phase-strip { display: block; width: 100%; height: 23px; }
+#window-error { color: var(--gold); }
+#chart-list { margin-top: 12px; display: grid; gap: 10px; }
+.chart { background: var(--inset); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.chart-header { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.plot { width: 100%; height: 106px; display: block; margin: 4px 0; }
+.plot-meta { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+.map { width: 100%; height: clamp(220px, 29vw, 380px); display: block; border: 1px solid var(--border); border-radius: 8px; margin-top: 8px; cursor: grab; touch-action: none; }
+.map:active { cursor: grabbing; }
+.key { margin-top: 8px; display: flex; gap: 14px; flex-wrap: wrap; }
+.key b { padding-right: 4px; }
+.map-key-track { color: var(--track); }
+.map-key-event { color: var(--gold); }
+.map-key-cursor { color: var(--mint); }
+table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+caption { text-align: left; color: var(--muted); margin-bottom: 5px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+thead { position: sticky; top: 0; background: var(--panel); }
+td button { min-height: 30px; padding: 3px 7px; white-space: nowrap; }
+tbody tr[aria-selected=true], tbody tr[data-current] { background: #2c3f36; }
+.table-scroll { overflow: auto; max-height: 280px; margin-top: 6px; }
+dl { display: flex; flex-wrap: wrap; gap: 9px 24px; margin: 0; }
+dd { margin: 0; color: var(--muted); }
+#latest-status { margin-top: 8px; overflow-wrap: anywhere; }
+#export-options { overflow-wrap: anywhere; }
+.banner { margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--gold); background: #2a2318; color: #f7ddb0; overflow-wrap: anywhere; }
+.banner.ok { border-left-color: var(--mint); background: #17271f; color: #c8f0d6; }
+.chart-summary { color: var(--muted); font-size: .8rem; margin-top: 2px; overflow-wrap: anywhere; }
+.chart details { margin-top: 4px; font-size: .84rem; }
+.chart table { margin-top: 6px; }
+th button { background: none; border: 0; padding: 0; min-height: 24px; font-weight: 700; cursor: pointer; }
+.plot:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.quality-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+.quality-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+.quality-list button { min-height: 30px; padding: 3px 8px; }
+.shortcuts { margin: 6px 0 0; padding-left: 18px; }
+kbd { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-family: ui-monospace, monospace; }
+#search-input { min-width: 220px; flex: 1 1 220px; }
+#link-output { min-width: 260px; flex: 1 1 260px; }
+.compare-card { background: var(--inset); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 10px; }
+[hidden] { display: none !important; }
+@media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="brand">Vinograd / Offline review</p>
+    <h1 id="review-title">Synthetic recording</h1>
+    <dl>
+      <div><dt>Bundle</dt><dd id="bundle-version"></dd></div>
+      <div><dt>Telemetry schema</dt><dd id="schema-version"></dd></div>
+      <div><dt>Coverage</dt><dd id="recording-info"></dd></div>
+    </dl>
+    <p id="integrity-banner" class="banner" role="status"></p>
+    <details id="notice" hidden>
+      <summary id="warning-summary">Import warnings</summary>
+      <ul id="warnings"></ul>
+    </details>
+  </header>
+
+  <section class="panel" aria-labelledby="timeline-heading">
+    <h2 id="timeline-heading">Recording timeline</h2>
+    <div id="readout">
+      <output id="selected-time">0 s</output>
+      <span id="sample-time" class="muted"></span>
+    </div>
+    <label for="timeline" class="muted">Elapsed time</label>
+    <canvas id="phase-strip" aria-hidden="true"></canvas>
+    <input type="range" id="timeline" min="0" max="0" step="any">
+    <div class="controls">
+      <button type="button" id="prev" aria-label="Previous recorded sample">Previous</button>
+      <button type="button" id="play" class="primary">Play</button>
+      <button type="button" id="next" aria-label="Next recorded sample">Next</button>
+      <label>Playback rate
+        <select id="rate"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </label>
+      <button type="button" id="zoom-event">Zoom to cursor</button>
+      <button type="button" id="reset">Reset view</button>
+    </div>
+    <form id="window" class="controls">
+      <label>From (s) <input type="number" step="any" id="start" required></label>
+      <label>To (s) <input type="number" step="any" id="end" required></label>
+      <button type="submit">Apply time window</button>
+      <span id="window-error" role="status"></span>
+    </form>
+    <p class="muted subsection">Gold marks are recorded events. Shaded bands indicate gaps between telemetry samples.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="tools-heading">
+    <h2 id="tools-heading">Search, layouts and links</h2>
+    <form id="search-form" class="controls subsection">
+      <label for="search-input">Jump to event or time</label>
+      <input type="search" id="search-input" placeholder="event text or t=12.5" autocomplete="off">
+      <button type="submit">Jump</button>
+      <span id="search-error" class="muted" role="status"></span>
+    </form>
+    <div class="controls subsection">
+      <button type="button" id="layout-export">Export layout</button>
+      <button type="button" id="layout-import">Import layout</button>
+      <input type="file" id="layout-file" accept=".json,application/json" hidden>
+      <button type="button" id="copy-link">Copy link to this view</button>
+      <input type="text" id="link-output" readonly aria-label="Link to this view" hidden>
+      <span id="layout-status" class="muted" role="status"></span>
+    </div>
+    <details class="subsection">
+      <summary>Keyboard shortcuts</summary>
+      <ul class="muted shortcuts">
+        <li><kbd>←</kbd> / <kbd>→</kbd>: previous or next recorded sample; <kbd>Shift</kbd> moves 10 samples.</li>
+        <li><kbd>Home</kbd> / <kbd>End</kbd>: first or last sample.</li>
+        <li><kbd>+</kbd> zooms to the cursor; <kbd>-</kbd> shows the full recording.</li>
+        <li><kbd>/</kbd>: move to the search field.</li>
+        <li>On a focused chart, <kbd>←</kbd> / <kbd>→</kbd> move the cursor and <kbd>+</kbd> zooms.</li>
+      </ul>
+    </details>
+    <noscript><p class="muted subsection">JavaScript is disabled, so interactive traces and the timeline are unavailable. Recorded events, status messages and telemetry tables remain readable.</p></noscript>
+  </section>
+
+  <section class="panel" aria-labelledby="quality-heading">
+    <h2 id="quality-heading">Data quality and integrity</h2>
+    <p id="quality-summary" class="muted subsection"></p>
+    <ul id="quality-list" class="quality-list"></ul>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section class="panel" aria-labelledby="traces-heading">
+        <h2 id="traces-heading">Recorded traces</h2>
+        <div class="controls">
+          <label>Vertical speed units
+            <select id="speed-unit"><option value="m/s">m/s</option><option value="km/h">km/h</option></select>
+          </label>
+        </div>
+        <details class="subsection">
+          <summary>Visible channels</summary>
+          <fieldset id="channel-picker" class="controls subsection"></fieldset>
+        </details>
+        <div id="chart-list"></div>
+        <p id="no-charts" class="subsection muted" hidden>Select a channel to display its recorded trace.</p>
+        <p id="unavailable-fields" class="subsection muted" hidden></p>
+        <p class="subsection muted">Wrapped angles break at their recorded boundary. Angular rates describe recorded motion in degrees per second.</p>
+      </section>
+      <section class="panel" aria-labelledby="sample-heading">
+        <h2 id="sample-heading">Nearest telemetry sample</h2>
+        <div class="table-scroll">
+          <table>
+            <caption id="table-time"></caption>
+            <thead><tr><th scope="col">Channel</th><th scope="col">Recorded field</th><th scope="col">Original value</th></tr></thead>
+            <tbody id="sample-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="panel" aria-labelledby="track-heading">
+        <h2 id="track-heading">Recorded track</h2>
+        <p id="no-track" class="muted subsection" hidden>Track unavailable. Use the timeline and telemetry table to inspect this recording.</p>
+        <div id="map-view" hidden>
+          <div class="controls subsection">
+            <button type="button" id="pan-left" aria-label="Pan west">←</button>
+            <button type="button" id="pan-right" aria-label="Pan east">→</button>
+            <button type="button" id="pan-up" aria-label="Pan north">↑</button>
+            <button type="button" id="pan-down" aria-label="Pan south">↓</button>
+            <button type="button" id="map-in" aria-label="Zoom map in">+</button>
+            <button type="button" id="map-out" aria-label="Zoom map out">−</button>
+            <button type="button" id="map-reset">Fit track</button>
+          </div>
+          <canvas id="map" class="map" role="img" aria-label="Recorded path on a local coordinate grid"></canvas>
+          <div class="key muted">
+            <label><input type="checkbox" id="show-track" checked><b class="map-key-track" aria-hidden="true">━</b>Track</label>
+            <label><input type="checkbox" id="show-events" checked><b class="map-key-event" aria-hidden="true">◇</b>Event markers</label>
+            <span><b class="map-key-cursor" aria-hidden="true">●</b>Cursor</span>
+          </div>
+          <p id="map-sample" class="muted subsection"></p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="events-heading">
+        <h2 id="events-heading">Recorded events</h2>
+        <p id="no-events" class="muted subsection" hidden>No recorded events are available for this run.</p>
+        <div id="event-list" class="table-scroll">
+          <table>
+            <caption id="event-caption"></caption>
+            <thead><tr><th scope="col">Elapsed</th><th scope="col">Event</th></tr></thead>
+            <tbody id="event-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="status-heading">
+        <h2 id="status-heading">Synthetic status messages</h2>
+        <p id="latest-status" class="muted"></p>
+        <div id="status-list" class="table-scroll" hidden>
+          <table>
+            <caption id="status-caption"></caption>
+            <thead><tr><th scope="col">Elapsed</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Note</th></tr></thead>
+            <tbody id="status-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="report-heading">
+        <h2 id="report-heading">Report settings</h2>
+        <p class="muted subsection">Use these options with the offline export command to reproduce the selected window and speed units.</p>
+        <p class="subsection"><code id="export-options"></code></p>
+      </section>
+    </div>
+  </div>
+
+  <section id="compare-panel" class="panel" aria-labelledby="compare-heading" hidden>
+    <h2 id="compare-heading">Compare runs</h2>
+    <p class="muted subsection">Both runs are aligned at elapsed time 0 s. The base run is the solid mint line; the other run is the dashed blue line.</p>
+    <div id="compare-list"></div>
+  </section>
+</main>
+<script type="application/json" id="review-data">__VINOGRAD_DATA__</script>
+<script>
+/*__VINOGRAD_SCRIPT__*/
+</script>
+</body>
+</html>

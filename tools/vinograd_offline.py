@@ -518,7 +518,7 @@ def reduced_series(times: list[float], samples: list[float | None], columns: int
             index += 1
         stop = index
         t_seg = times[start:stop]
-        v_seg = [samples[i] for i in range(start, stop)]
+        v_seg = [v for v in samples[start:stop] if v is not None]
         if span_total > 0:
             seg_cols = max(1, round(columns * (t_seg[-1] - t_seg[0] or span_total) / span_total))
         else:

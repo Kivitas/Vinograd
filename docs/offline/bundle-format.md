@@ -48,15 +48,54 @@ Passing a CSV file directly treats it as unversioned, even inside a bundle.
 | `time_reference` | no | `"utc_epoch_us"` if present |
 | `events`, `status`, `track` | no | Relative paths inside the bundle |
 | `title`, `provenance`, `track_attribution` | no | Non-empty text if present |
+| `files` | no | Object mapping relative artifact paths to 64-character SHA-256 hex digests |
 
 Unknown keys are ignored. A missing or unreadable `events`, `status` or `track`
 file produces a warning, not a failure.
+
+### Integrity map
+
+`files` is optional. When present, the reader hashes every loaded artifact
+(telemetry, events, status, track) and compares it with the listed digest:
+
+| Status | Meaning |
+|---|---|
+| `verified` | Every loaded file is listed and matches its digest |
+| `unverified` | No `files` map, or some loaded file is not listed |
+| `mismatch` | A listed digest does not match the file on disk |
+
+The result is shown in the page's integrity banner and in the "Data quality
+and integrity" list. These checksums detect accidental corruption or edits
+after export. They are not a signature: anyone who can change a file can also
+change the map. For authenticity, exchange the digest over a channel you trust.
 
 Telemetry CSV needs unique column names and a `timestamp_us` column whose values
 strictly increase. A missing channel, or a value outside the schema bounds, is
 shown as unavailable.
 
 ## Output
+
+### View page payload
+
+`view` embeds one JSON block (`<script type="application/json"
+id="review-data">`) in a CSP-locked page and parses no files in the browser.
+
+| Key | Contents |
+|---|---|
+| `times`, `channels[].samples`, `gaps`, `events`, `status`, `track`, `sequences`, `timestamps_us` | The parsed recording, embedded in full when it has at most 20,000 rows and `raw_embedded` is `true` |
+| `summary` | Per-channel `min`, `max`, `mean`, `valid`, `missing`, `min_time_s`, `max_time_s` computed from the recorded samples before any reduction |
+| `levels` | When the recording has more than 2,000 rows: M4 min/max/first/last levels, coarsest first, at 1,000 columns and up to two 4x finer levels; a missing sample is stored as a null value |
+| `raw_embedded` | `false` above 20,000 rows: `times`, `samples`, `gaps`, `sequences` and `timestamps_us` are dropped; the viewer draws from `levels` and picks a level by zoom |
+| `integrity` | `{status, message, files:[{path, status, expected?, actual?}]}` from the manifest `files` map |
+| `compare` | With `view --compare OTHER`: `{alignment: "t0", runs: [{title, raw, channels, summary} x2]}`; small runs embed samples, large runs embed one 1,000-column M4 level |
+| `artifacts`, `warnings`, `provenance`, `track_attribution` | As before; `--strip-location` sets `track` to `null`, the attribution to `Location stripped`, `artifacts.track` to `Removed (--strip-location)` and appends a warning |
+
+The page is built from `tools/offline_review/src/*.ts` into
+`tools/offline_review/viewer.html` with `node tools/build_viewer.mjs`
+(esbuild is a build-time-only dev dependency; `make viewer-build`). The page
+itself has no third-party runtime code and no network access. Layouts, the
+saved window and deep links (`#t=...&ch=...&start=...&end=...`) stay in the
+browser.
 
 The reader never writes bundles. `view` writes a standalone HTML page. `export`
 writes CSV, Markdown and PDF reports stamped with the report version (1), the

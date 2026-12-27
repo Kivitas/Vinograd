@@ -1,5 +1,4 @@
 """P0 safety hardening: default build boundary, fail-closed backend, tombstones."""
-import json
 import os
 import shutil
 import subprocess
@@ -27,17 +26,19 @@ class TestDefaultBuildBoundary(unittest.TestCase):
         import re
         pattern = r"(?i)sysfs|serial_open|linux_open|pwm_export|/dev/tty"
         for args in (["nm"], ["nm", "-D"]):
-            proc = subprocess.run([*args, ENGINE], capture_output=True, text=True)
+            command = [*(shutil.which(tool) or tool for tool in args), ENGINE]
+            proc = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIsNone(re.search(pattern, proc.stdout), f"{args} leaked hardware symbols")
 
     def test_no_hardware_paths_in_strings(self):
-        proc = subprocess.run(["strings", ENGINE], capture_output=True, text=True, check=True)
+        command = [shutil.which("strings") or "strings", ENGINE]
+        proc = subprocess.run(command, capture_output=True, text=True, check=True)
         for needle in ("/sys/class/pwm", "/sys/class/gpio", "VINOGRAD_SYSFS_ROOT"):
             self.assertNotIn(needle, proc.stdout)
 
     def test_no_serial_or_gpio_libraries_linked(self):
-        proc = subprocess.run(["ldd", ENGINE], capture_output=True, text=True)
+        proc = subprocess.run([shutil.which("ldd") or "ldd", ENGINE], capture_output=True, text=True)
         for name in ("libserialport", "libgpiod"):
             self.assertNotIn(name, proc.stdout)
 
