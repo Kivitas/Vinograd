@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vinograd:bundle:v1:manifest",
+  "title": "Vinograd bundle manifest",
+  "description": "Keys whose violation makes the whole bundle unreadable. Unknown keys are ignored.",
+  "type": "object",
+  "required": ["version", "telemetry_schema", "telemetry"],
+  "properties": {
+    "version": {"type": "integer", "const": 1, "x-integerLiteral": true},
+    "telemetry_schema": {"const": "4.0"},
+    "time_reference": {"const": "utc_epoch_us"},
+    "telemetry": {
+      "description": "Relative path; it must also resolve inside the bundle.",
+      "type": "string",
+      "pattern": "^[^/]"
+    },
+    "events": {"description": "Any value loads; an unusable path only drops the artifact."},
+    "status": {"description": "Any value loads; an unusable path only drops the artifact."},
+    "track": {"description": "Any value loads; an unusable path only drops the artifact."},
+    "title": {"$ref": "#/$defs/text"},
+    "provenance": {"$ref": "#/$defs/text"},
+    "track_attribution": {"$ref": "#/$defs/text"}
+  },
+  "$defs": {
+    "text": {"description": "Text with at least one non-whitespace character.", "type": "string", "pattern": "\\S"}
+  }
+}
