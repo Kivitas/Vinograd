@@ -5,6 +5,11 @@ edition = "2021"
 description = "Memory-safe telemetry validator (std-only validation; one pinned AEAD crate)"
 license = "MIT"
 
+[lib]
+name = "rust_guard"
+path = "src/lib.rs"
+
+
 # One pinned, audited AEAD crate (RustCrypto ChaCha20-Poly1305, RFC 8439).
 # Everything else stays std-only. The version is exact ("=") so Cargo.lock,
 # the SBOM and cargo-deny review the same tree on every machine.

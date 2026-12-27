@@ -30,7 +30,7 @@
     "unit": [
       "C HAL tests",
       "181 Python tests",
-      "Rust #[test] suite (22 tests)"
+      "Rust #[test] suite (41 tests)"
     ],
     "self_tests": [
       "sim-engine selftest (54 checks)",
