@@ -1,0 +1,9 @@
+# Python dev tools: the single source of truth for CI (.github/workflows/ci.yml,
+# offline.yml), the Dockerfile toolchain stage and the devcontainer.
+# Install with: pip install -r requirements-dev.txt
+# Bump versions here only; Dependabot (pip, directory "/") tracks this file.
+pytest==9.1.1
+pytest-cov==7.1.0
+hypothesis==6.179.0
+ruff==0.16.9
+mypy==2.3.1

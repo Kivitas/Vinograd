@@ -93,7 +93,7 @@ jobs:
       - name: Python tools
         run: |
           python3 -m venv "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/pip" install --quiet pytest==9.1.1 pytest-cov==7.1.0 hypothesis==6.179.0 ruff==0.16.9 mypy==2.3.1
+          "$RUNNER_TEMP/py/bin/pip" install --quiet -r requirements-dev.txt
           echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
 
       - name: Unit, self, hardware & integration tests
@@ -160,7 +160,7 @@ jobs:
       - name: Python tools
         run: |
           python3 -m venv "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/pip" install --quiet pytest==9.1.1 pytest-cov==7.1.0 hypothesis==6.179.0 ruff==0.16.9 mypy==2.3.1
+          "$RUNNER_TEMP/py/bin/pip" install --quiet -r requirements-dev.txt
           echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
 
       - name: Python lint (ruff, mypy --strict on offline modules)
