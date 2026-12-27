@@ -47,9 +47,12 @@ def dense_block(nodes, strings):
     pid = pla = plo = 0
     for n, (lat, lon, tags) in enumerate(nodes, 1):
         la, lo = round(lat * 1e7), round(lon * 1e7)   # granularity 100 => units of 1e-7 deg
-        ids.append(n - pid); pid = n
-        lats.append(la - pla); pla = la
-        lons.append(lo - plo); plo = lo
+        ids.append(n - pid)
+        pid = n
+        lats.append(la - pla)
+        pla = la
+        lons.append(lo - plo)
+        plo = lo
         for k, v in tags.items():
             kv += [idx[k], idx[v]]
         kv.append(0)
@@ -76,7 +79,7 @@ def write_pbf(path, blocks):
 
 class TestFastPbf(unittest.TestCase):
     def setUp(self):
-        rnd = random.Random(7)
+        rnd = random.Random(7)  # noqa: S311 (seeded fixture data)
         self.tmp = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.tmp.name, "t.osm.pbf")
         strings = ["name", "amenity", "place", "cafe", "town", "Alpha", "Beta", "highway", "x"]
@@ -163,7 +166,7 @@ def way_block(ways, strings):
     # Also include the nodes in DenseNodes so pass 2 can resolve them!
     all_nodes = []
     for _, nodes, _ in ways:
-        for n_id, lat, lon in nodes:
+        for _n_id, lat, lon in nodes:
             all_nodes.append((lat, lon, {}))
 
     # We can combine dense block nodes and way group
@@ -175,9 +178,12 @@ def way_block(ways, strings):
     pid = pla = plo = 0
     for n_id, lat, lon in [n for _, nodes, _ in ways for n in nodes]:
         la, lo = round(lat * 1e7), round(lon * 1e7)
-        ids.append(n_id - pid); pid = n_id
-        lats.append(la - pla); pla = la
-        lons.append(lo - plo); plo = lo
+        ids.append(n_id - pid)
+        pid = n_id
+        lats.append(la - pla)
+        pla = la
+        lons.append(lo - plo)
+        plo = lo
     dense = (fld(1, 2, packed(ids, True)) + fld(8, 2, packed(lats, True))
              + fld(9, 2, packed(lons, True)))
 
@@ -212,7 +218,7 @@ class TestFastPbfAdvanced(unittest.TestCase):
                 (1, [(101, 45.0, 7.0), (102, 45.1, 7.1)], {"aeroway": "runway", "name": "Main St"}),
                 (2, [(103, 46.0, 8.0)], {"natural": "peak", "ele": "1850 m", "name": "Mt Blanc"}),
                 (3, [(104, 47.0, 9.0)], {"man_made": "tower"}),
-                (4, [(105, 48.0, 10.0), (106, 48.1, 10.1)], {"highway": "residential"}), # unnamed residential, should be filtered out
+                (4, [(105, 48.0, 10.0), (106, 48.1, 10.1)], {"highway": "residential"}),  # unnamed: filtered out
             ]
             block = way_block(ways, strings)
             with open(path, "wb") as fh:

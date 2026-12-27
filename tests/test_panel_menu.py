@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+from typing import ClassVar
 import threading
 import types
 import unittest
@@ -19,13 +20,13 @@ import osm_catalog   # noqa: E402
 import osm_fetch     # noqa: E402
 import osm_ingest    # noqa: E402
 import panel_menu    # noqa: E402
-import sqlite3
-import vinograd      # noqa: E402
-import time
+import sqlite3  # noqa: E402
+import vinograd  # noqa: E402
+import time  # noqa: E402
 
 
 class TestCatalogue(unittest.TestCase):
-    DOC = {"features": [
+    DOC: ClassVar[dict] = {"features": [
         {"properties": {"id": "europe", "name": "Europe", "parent": None,
                         "urls": {"pbf": "http://x/europe.pbf"}}},
         {"properties": {"id": "monaco", "name": "Monaco", "parent": "europe",
@@ -125,8 +126,8 @@ class TestPanel(unittest.TestCase):
 
     def test_cursor_wraps_and_back_quits(self):
         frames = self._run("UB", 20, 4)  # UP wraps to last item, BACK quits
-        self.assertTrue(any(l.startswith(">Quit") for l in frames[-1] + frames[0]) or
-                        any(l.startswith(">Quit") for l in frames[1]))
+        self.assertTrue(any(ln.startswith(">Quit") for ln in frames[-1] + frames[0]) or
+                        any(ln.startswith(">Quit") for ln in frames[1]))
 
     def test_number_spinner(self):
         def spin(keys, initial=""):
@@ -211,7 +212,7 @@ class TestLogic(unittest.TestCase):
         disp = panel_menu.PlainDisplay(16, 4, out=io.StringIO())
         ui = panel_menu.UI(disp, panel_menu.ScriptKeys("DDDS"))
         ui.viewer("R", ['{"ok": true, "telemetry": "build/vinograd/telemetry.csv"}'])
-        seen = "".join(l.strip() for f in disp.frames for l in f[1:])
+        seen = "".join(ln.strip() for f in disp.frames for ln in f[1:])
         self.assertIn("telemetry.csv", seen)      # wrapped across rows, not clipped
         self.assertNotIn("~", "".join("".join(f) for f in disp.frames))
 
@@ -259,14 +260,16 @@ class TestLogic(unittest.TestCase):
             try:
                 ok, _msg = vinograd.map_load("json:" + bad, quiet=True)
                 self.assertFalse(ok)
-                names = [r[0] for r in sqlite3.connect(db).execute("SELECT name FROM osm_features")]
+                with contextlib.closing(sqlite3.connect(db)) as conn:
+                    names = [r[0] for r in conn.execute("SELECT name FROM osm_features")]
                 self.assertEqual(names, ["keep"])
                 self.assertFalse(os.path.exists(db + ".new"))
             finally:
                 vinograd.index_path = orig
 
     @unittest.skipUnless(os.path.exists(os.path.join(ROOT, "build", "bin", "sim-engine")),
-                         "needs `make` first")
+                         "needs the compiled C++ engine build/bin/sim-engine (it runs a real mission): "
+                         "run `make build/bin/sim-engine` or `make` first")
     def test_hardware_output_is_not_gated_by_a_confirm(self):
         # Map>Bundled world, Mission>Output=serial, RUN. No confirm may appear;
         # with no device attached the run fails honestly and says why.

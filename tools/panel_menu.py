@@ -160,13 +160,13 @@ class PlainDisplay:
         self.frames: list[list[str]] = []
 
     def draw(self, lines: list[str]) -> None:
-        lines = [clip(l, self.cols).ljust(self.cols) for l in lines[: self.rows]]
+        lines = [clip(ln, self.cols).ljust(self.cols) for ln in lines[: self.rows]]
         lines += [" " * self.cols] * (self.rows - len(lines))
         self.frames.append(lines)
         if self.boxed:
             print("+" + "-" * self.cols + "+", file=self.out)
-            for l in lines:
-                print("|" + l + "|", file=self.out)
+            for ln in lines:
+                print("|" + ln + "|", file=self.out)
             print("+" + "-" * self.cols + "+", file=self.out)
         else:
             print("\n".join(lines), file=self.out)
@@ -324,11 +324,11 @@ class UI:
     def viewer(self, title: str, lines: list[str]) -> None:
         import textwrap
         width = max(8, self.d.cols)
-        lines = [seg for l in lines for seg in (textwrap.wrap(l, width, break_long_words=True) or [""])]
+        lines = [seg for ln in lines for seg in (textwrap.wrap(ln, width, break_long_words=True) or [""])]
         body = max(1, self.d.rows - 1)
         top = 0
         while True:
-            self.d.draw([f"{title} {top + 1}/{max(1, len(lines))}"] + lines[top: top + body])
+            self.d.draw([f"{title} {top + 1}/{max(1, len(lines))}", *lines[top: top + body]])
             key = self.keys.read()
             if key == UP:
                 top = max(0, top - 1)
@@ -344,7 +344,7 @@ class UI:
     def number(self, title: str, initial: str = "", charset: str = "0123456789.-") -> str | None:
         """Digit spinner: UP/DOWN cycle the next char, SELECT commits it,
         choosing 'OK' finishes, BACK deletes a char (or cancels when empty)."""
-        symbols = list(charset) + ["OK"]
+        symbols = [*list(charset), "OK"]
         text, idx = initial, 0
         while True:
             cur = symbols[idx]
@@ -623,7 +623,7 @@ class App:
                 self.ui.message(["Paused", "Partial file kept;", "download again", "to resume"])
                 return False
             if rc != 0:
-                self.ui.message(["Download failed"] + [l for l in err.getvalue().splitlines()[-2:]]
+                self.ui.message(["Download failed"] + [ln for ln in err.getvalue().splitlines()[-2:]]
                                 + ["Retry resumes"])
                 return False
         return self.load_source(f"region:{node_id}", n["name"])
@@ -733,16 +733,16 @@ class App:
         p = self._index()
         if not p:
             return None
-        conn = sqlite3.connect(p)
-        cell = conn.execute(
-            "SELECT cell_lat, cell_lon, COUNT(*) c FROM osm_features "
-            "GROUP BY cell_lat, cell_lon ORDER BY c DESC LIMIT 1").fetchone()
-        if not cell:
-            return None
-        row = conn.execute(
-            "SELECT AVG(centroid_lat), AVG(centroid_lon) FROM osm_features "
-            "WHERE cell_lat=? AND cell_lon=?", (cell[0], cell[1])).fetchone()
-        return (round(row[0], 5), round(row[1], 5))
+        with contextlib.closing(sqlite3.connect(p)) as conn:
+            cell = conn.execute(
+                "SELECT cell_lat, cell_lon, COUNT(*) c FROM osm_features "
+                "GROUP BY cell_lat, cell_lon ORDER BY c DESC LIMIT 1").fetchone()
+            if not cell:
+                return None
+            row = conn.execute(
+                "SELECT AVG(centroid_lat), AVG(centroid_lon) FROM osm_features "
+                "WHERE cell_lat=? AND cell_lon=?", (cell[0], cell[1])).fetchone()
+            return (round(row[0], 5), round(row[1], 5))
 
     def pick_place(self) -> None:
         p = self._index()
@@ -768,7 +768,8 @@ class App:
                 cat_where = "1=1"
             elif ci == 1:
                 cat_where = (
-                    "(kind='aeroway' OR subtype IN ('aerodrome','runway','helipad','launchpad','launch_pad','taxiway','apron') "
+                    "(kind='aeroway' OR subtype IN "
+                    "('aerodrome','runway','helipad','launchpad','launch_pad','taxiway','apron') "
                     "OR kind IN ('aerodrome','runway','helipad','launchpad','launch_pad'))"
                     if has_subtype else
                     "kind IN ('aeroway','aerodrome','runway','helipad','launchpad','launch_pad')"
@@ -797,7 +798,7 @@ class App:
 
             named = f"name IS NOT NULL AND name<>'' AND {cat_where}"
             letters = [r[0] for r in conn.execute(
-                f"SELECT DISTINCT UPPER(SUBSTR(name,1,1)) c FROM osm_features WHERE {named} ORDER BY c")]
+                f"SELECT DISTINCT UPPER(SUBSTR(name,1,1)) c FROM osm_features WHERE {named} ORDER BY c")]  # noqa: S608 (fixed clauses)
             if not letters:
                 self.ui.message(["No named places"])
                 return
@@ -807,11 +808,11 @@ class App:
             prefix = letters[li]
             limit = 300
             count = conn.execute(
-                f"SELECT COUNT(*) FROM osm_features WHERE {named} AND UPPER(SUBSTR(name,1,1))=?",
+                f"SELECT COUNT(*) FROM osm_features WHERE {named} AND UPPER(SUBSTR(name,1,1))=?",  # noqa: S608 (fixed clauses)
                 (prefix,)).fetchone()[0]
             if count > limit:  # too many for one list: narrow by the second letter
                 seconds = [r[0] for r in conn.execute(
-                    f"SELECT DISTINCT UPPER(SUBSTR(name,1,2)) c FROM osm_features "
+                    f"SELECT DISTINCT UPPER(SUBSTR(name,1,2)) c FROM osm_features "  # noqa: S608 (fixed clauses)
                     f"WHERE {named} AND UPPER(SUBSTR(name,1,1))=? ORDER BY c", (prefix,))]
                 si = self.ui.menu(f"{prefix}.. ({count})", seconds)
                 if si is None:
@@ -826,7 +827,7 @@ class App:
                 "ele_m" if has_ele else "NULL",
             ]
             rows = conn.execute(
-                f"SELECT {', '.join(sel_cols)} FROM osm_features "
+                f"SELECT {', '.join(sel_cols)} FROM osm_features "  # noqa: S608 (fixed clauses)
                 f"WHERE {named} AND UPPER(SUBSTR(name,1,{len(prefix)}))=? ORDER BY name LIMIT {limit}",
                 (prefix,)).fetchall()
         finally:
@@ -838,7 +839,7 @@ class App:
             ele_txt = ""
             if ele_m is not None:
                 ele_f = float(ele_m)
-                ele_txt = f"{int(round(ele_f))}m" if abs(ele_f - round(ele_f)) < 0.05 else f"{ele_f:g}m"
+                ele_txt = f"{round(ele_f)}m" if abs(ele_f - round(ele_f)) < 0.05 else f"{ele_f:g}m"
             if tag and ele_txt:
                 return f"{name} ({tag} {ele_txt})"
             if tag:
@@ -938,7 +939,7 @@ class App:
             except Exception as exc:
                 rc = 2
                 print(f"error: {exc}", file=err)
-        text = [l for l in (out.getvalue() + err.getvalue()).splitlines() if l.strip()]
+        text = [ln for ln in (out.getvalue() + err.getvalue()).splitlines() if ln.strip()]
         text = [("DONE ok" if rc == 0 else f"FAILED rc={rc}")] \
             + ([f"HW OUT: {s.backend}"] if s.backend != "null" else []) + text
         self.ui.viewer("Result", text)
@@ -1054,7 +1055,7 @@ class App:
                 return str(val)
             if isinstance(val, float):
                 if abs(val - round(val)) < 1e-6:
-                    return str(int(round(val)))
+                    return str(round(val))
                 return f"{val:.2f}".rstrip("0").rstrip(".")
             return str(val)
 
@@ -1155,9 +1156,9 @@ class App:
         net = "/sys/class/net"
         ifaces = sorted(i for i in os.listdir(net) if i != "lo") if os.path.isdir(net) else []
         for i in ifaces:
-            def rd(name: str) -> str:
+            def rd(name: str, iface: str = i) -> str:
                 try:
-                    with open(f"{net}/{i}/{name}") as fh:
+                    with open(f"{net}/{iface}/{name}") as fh:
                         return fh.read().strip()
                 except OSError:
                     return "?"
@@ -1200,7 +1201,7 @@ def parse_gpio(spec: str) -> dict[str, int]:
                 nav = json.load(fh).get("nav", {})
             return {names[k]: int(nav[k]) for k in ("up", "down", "select", "back")}
         except (OSError, ValueError, KeyError) as exc:
-            raise SystemExit(f"cannot load nav pins from {cfg_path}: {exc}")
+            raise SystemExit(f"cannot load nav pins from {cfg_path}: {exc}") from exc
     pins = {}
     for part in spec.split(","):
         k, _, v = part.partition("=")
@@ -1230,7 +1231,7 @@ def main(argv=None) -> int:
             c, r = args.size.lower().split("x")
             size = (max(16, int(c)), max(2, int(r)))
         except ValueError:
-            raise SystemExit("--size must look like 20x4")
+            raise SystemExit("--size must look like 20x4") from None
 
     gpio = GpioKeys(parse_gpio(args.gpio), base=args.gpio_base) if args.gpio else None
     display = None

@@ -15,6 +15,7 @@ menu always works offline.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 import urllib.request
@@ -22,6 +23,8 @@ import urllib.request
 import osm_fetch
 
 INDEX_URL = "https://download.geofabrik.de/index-v1-nogeom.json"
+log = logging.getLogger(__name__)
+
 CACHE_MAX_AGE_S = 7 * 24 * 3600
 TOP = ""  # parent id of the continents
 
@@ -72,7 +75,8 @@ def load(refresh: bool = False, timeout: float = 20.0) -> tuple[dict[str, dict],
             os.replace(cache + ".tmp", cache)  # a power cut never leaves half a file
             return nodes, "network"
     except Exception:
-        pass
+        # Debug level: the panel owns the terminal, so print nothing by default.
+        log.debug("catalogue refresh failed; using cache or built-in list", exc_info=True)
     if os.path.exists(cache):  # stale cache beats the tiny built-in list
         try:
             with open(cache, encoding="utf-8") as fh:
@@ -104,8 +108,8 @@ def path_of(nodes: dict[str, dict], node_id: str) -> list[str]:
 def remote_size(url: str, timeout: float = 15.0) -> int | None:
     """Content-Length of the extract via HEAD, or None if unknown."""
     try:
-        req = urllib.request.Request(url, method="HEAD")
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        req = urllib.request.Request(url, method="HEAD")  # noqa: S310 (catalogue URL)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (catalogue URL)
             length = resp.headers.get("Content-Length")
             return int(length) if length else None
     except Exception:

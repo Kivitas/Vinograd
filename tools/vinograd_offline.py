@@ -16,6 +16,7 @@ import statistics
 import sys
 import tempfile
 import textwrap
+from typing import Any
 
 from report import write_pdf_lines
 
@@ -42,7 +43,7 @@ class ReviewError(ValueError):
     """An invalid bundle or unsupported review request."""
 
 
-def read_json(path: Path):
+def read_json(path: Path) -> Any:
     with path.open(encoding="utf-8") as source:
         return json.load(source)
 
@@ -64,7 +65,7 @@ def parse_uint(value: object) -> int:
     return value
 
 
-def finite(value: object) -> float:
+def finite(value: Any) -> float:
     if isinstance(value, bool):
         raise ValueError("expected a number")
     number = float(value)
@@ -73,11 +74,13 @@ def finite(value: object) -> float:
     return number
 
 
-def read_telemetry(path: Path, fields: dict, warnings: list[str]) -> tuple:
-    timestamps = []
-    sequences = []
-    gaps = []
-    channels = [
+def read_telemetry(
+    path: Path, fields: dict[str, Any], warnings: list[str],
+) -> tuple[list[int], list[int | None], list[bool], list[dict[str, Any]]]:
+    timestamps: list[int] = []
+    sequences: list[int | None] = []
+    gaps: list[bool] = []
+    channels: list[dict[str, Any]] = [
         {"key": key, "label": label, "unit": fields[key]["unit"], "samples": []}
         for key, label in CHANNELS
     ]
@@ -134,7 +137,7 @@ def display_string(value: object) -> str:
     return value
 
 
-def read_events(data: object, field: str, origin: int, warnings: list[str]) -> list:
+def read_events(data: object, field: str, origin: int, warnings: list[str]) -> list[dict[str, Any]]:
     if not isinstance(data, list):
         raise ReviewError("expected an array")
     rows = []
@@ -174,7 +177,7 @@ def read_events(data: object, field: str, origin: int, warnings: list[str]) -> l
     return sorted(rows, key=lambda row: int(row["timestamp_us"]))
 
 
-def track_segments(data: object, origin: int, gap_times: list[int], warnings: list[str]) -> list:
+def track_segments(data: object, origin: int, gap_times: list[int], warnings: list[str]) -> list[dict[str, Any]]:
     if not isinstance(data, dict) or data.get("type") != "FeatureCollection":
         raise ReviewError("expected a GeoJSON FeatureCollection")
     features = data.get("features")
@@ -206,9 +209,9 @@ def track_segments(data: object, origin: int, gap_times: list[int], warnings: li
             continue
 
         segments = []
-        segment = []
-        previous = None
-        for position, (coords, stamp) in enumerate(zip(coordinates, timestamps), 1):
+        segment: list[dict[str, Any]] = []
+        previous: int | None = None
+        for position, (coords, stamp) in enumerate(zip(coordinates, timestamps, strict=True), 1):
             try:
                 timestamp = parse_uint(stamp)
                 if not isinstance(coords, list) or len(coords) < 2:
@@ -226,7 +229,8 @@ def track_segments(data: object, origin: int, gap_times: list[int], warnings: li
                 segment = []
                 previous = None
                 continue
-            if segment and bisect_right(gap_times, previous) < bisect_right(gap_times, timestamp):
+            if (segment and previous is not None
+                    and bisect_right(gap_times, previous) < bisect_right(gap_times, timestamp)):
                 segments.append(segment)
                 segment = []
             segment.append({
@@ -241,7 +245,7 @@ def track_segments(data: object, origin: int, gap_times: list[int], warnings: li
     return result
 
 
-def load_bundle(source: Path) -> dict:
+def load_bundle(source: Path) -> dict[str, Any]:
     """Read a manifest bundle or telemetry CSV into a common analysis model."""
     source = source.resolve()
     root = source if source.is_dir() else source.parent
@@ -264,9 +268,9 @@ def load_bundle(source: Path) -> dict:
         telemetry, {field["name"]: field for field in schema["fields"]}, warnings,
     )
     origin = timestamps[0]
-    gap_times = [stamp for stamp, gap in zip(timestamps, gaps) if gap]
+    gap_times = [stamp for stamp, gap in zip(timestamps, gaps, strict=True) if gap]
     artifacts = {"telemetry": "Imported recording"}
-    optional = {}
+    optional: dict[str, list[dict[str, Any]] | None] = {}
     for field in ("events", "status", "track"):
         if field not in manifest:
             artifacts[field] = "Absent"
@@ -316,7 +320,7 @@ def protected_destination(source: Path, destination: Path) -> Path:
     return target
 
 
-def write_view(data: dict, output: Path) -> None:
+def write_view(data: dict[str, Any], output: Path) -> None:
     template = TEMPLATE.read_text(encoding="utf-8")
     marker = "__VINOGRAD_DATA__"
     if template.count(marker) != 1:
@@ -330,7 +334,9 @@ def write_view(data: dict, output: Path) -> None:
         draft.replace(output)
 
 
-def summarize(data: dict, start: float | None, end: float | None, speed_unit: str) -> tuple:
+def summarize(
+    data: dict[str, Any], start: float | None, end: float | None, speed_unit: str,
+) -> tuple[float, float, int, list[dict[str, Any]]]:
     times = data["times"]
     start = times[0] if start is None else start
     end = times[-1] if end is None else end
@@ -372,7 +378,9 @@ def md(value: object) -> str:
     return "".join(f"\\{char}" if char in "\\`*_{}[]<>()#+!|&~" else char for char in text)
 
 
-def write_export_files(data: dict, stage: Path, start: float | None, end: float | None, speed_unit: str) -> None:
+def write_export_files(
+    data: dict[str, Any], stage: Path, start: float | None, end: float | None, speed_unit: str,
+) -> None:
     start, end, count, metrics = summarize(data, start, end, speed_unit)
     metadata = {
         "Report version": VERSION, "Telemetry schema": data["telemetry_schema"],
@@ -443,7 +451,7 @@ def write_export_files(data: dict, stage: Path, start: float | None, end: float 
     write_pdf_lines(wrapped, stage / "report.pdf")
 
 
-def publish_export(data: dict, output: Path, start: float | None, end: float | None, speed_unit: str) -> None:
+def publish_export(data: dict[str, Any], output: Path, start: float | None, end: float | None, speed_unit: str) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     prefix = f".{output.name}-export-"
     if output.is_symlink():
@@ -468,7 +476,7 @@ def publish_export(data: dict, output: Path, start: float | None, end: float | N
             stage.rmdir()
 
 
-def import_run(data: dict, database: Path) -> str:
+def import_run(data: dict[str, Any], database: Path) -> str:
     payload = json.dumps(data, allow_nan=False, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
     database.parent.mkdir(parents=True, exist_ok=True)

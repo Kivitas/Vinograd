@@ -16,3 +16,4 @@ firmware-core/rust-guard/target/
 *.a
 
 maps/
+.coverage

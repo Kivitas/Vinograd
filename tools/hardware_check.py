@@ -98,7 +98,8 @@ def main(argv=None) -> int:
             speed = baud_map[int(cfg.get("baud", 115200))]
             attrs[4] = attrs[5] = speed
             attrs[0] = attrs[1] = attrs[3] = 0  # raw in/out/local flags
-            attrs[2] = (attrs[2] & ~(termios.PARENB | termios.CSTOPB | termios.CSIZE)) | termios.CS8 | termios.CLOCAL | termios.CREAD
+            attrs[2] = ((attrs[2] & ~(termios.PARENB | termios.CSTOPB | termios.CSIZE))
+                        | termios.CS8 | termios.CLOCAL | termios.CREAD)
             termios.tcsetattr(fd, termios.TCSANOW, attrs)
             os.write(fd, (safe_frame + "\r\n").encode())
             report["probe"] = "safe_frame_sent"

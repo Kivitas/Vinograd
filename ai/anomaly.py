@@ -202,7 +202,7 @@ def _predictive_maintenance(rows: list[dict]) -> dict:
         mean_x = statistics.fmean(xs)
         mean_y = statistics.fmean(batteries)
         denom = sum((x - mean_x) ** 2 for x in xs) or 1
-        slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, batteries)) / denom
+        slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, batteries, strict=True)) / denom
 
     degradation = min(1.0, 0.6 * fault_density + 0.6 * vib_burden
                       + max(0.0, -slope * 1000.0))

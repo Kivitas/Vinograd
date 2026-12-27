@@ -1,5 +1,6 @@
 """Release checks for the file-only telemetry reviewer."""
 
+import contextlib
 import csv
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -14,7 +15,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-import vinograd_offline as review
+import vinograd_offline as review  # noqa: E402
 
 
 class OfflineReviewTest(unittest.TestCase):
@@ -165,7 +166,7 @@ class OfflineReviewTest(unittest.TestCase):
 
         self.telemetry.write_text("timestamp_us,thrust_n\n1000000,0\n1000000,0\n", encoding="utf-8")
         self.assertEqual(self.cli(*args)[0], 1)
-        with sqlite3.connect(database) as connection:
+        with contextlib.closing(sqlite3.connect(database)) as connection:
             stored = connection.execute("SELECT digest, payload FROM offline_runs").fetchall()
         self.assertEqual(len(stored), 1)
         self.assertEqual(stored[0][0], json.loads(first[1])["digest"])
@@ -201,7 +202,7 @@ for command, name in (("view", "review.html"), ("export", "report")):
     if main([command, source, "--output", f"{output}/{name}"]):
         raise SystemExit(1)
 """
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 (argv list, no shell)
             [sys.executable, "-c", script, str(ROOT / "examples" / "offline"), str(output)],
             cwd=ROOT, capture_output=True, text=True, timeout=10, check=False,
         )
