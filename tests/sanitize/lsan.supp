@@ -1,0 +1,3 @@
+# LeakSanitizer suppressions for `make sanitize`. Keep this empty unless a leak
+# is outside project code (e.g. a one-time libc/libstdc++ allocation); explain
+# every entry next to it.

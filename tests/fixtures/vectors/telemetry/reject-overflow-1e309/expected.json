@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "Overflows to +inf.",
+  "reason": "gyro_x"
+}

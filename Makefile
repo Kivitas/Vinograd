@@ -7,6 +7,10 @@
 #   make acceptance full acceptance suite (11 tests incl. stress/restart)
 #   make bench      throughput benchmark (records/sec, measured)
 #   make sbom       regenerate CycloneDX SBOM
+#   make vectors    run every telemetry validator over the golden vector corpus
+#   make sanitize   ASan+UBSan build and run of the C HAL tests and sim-engine (Linux)
+#   make rust-lint  cargo clippy -D warnings + cargo fmt --check for rust-guard
+#   make go-lint    go vet (+ staticcheck when installed) for go-orchestrator
 #
 # Toolchains installed under $HOME (rustup, Go tarball, JDK tarball) are
 # picked up automatically; system installs work unchanged.
@@ -28,7 +32,7 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench lint py-test
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench lint py-test vectors sanitize rust-lint go-lint
 all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/test_linux_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
@@ -151,6 +155,42 @@ offline-test:
 
 offline-bench:
 	python3 tools/vinograd_offline_benchmark.py --output build/offline-benchmark.json
+
+vectors: all
+	bash tests/run_vectors.sh
+
+# ---- hardening ----
+# ASan+UBSan, Linux only. UBSan findings abort (no recovery) so they fail the
+# run; leak checking is on. Suppressions, if ever needed, go in
+# tests/sanitize/lsan.supp (none today).
+SAN_DIR   := build/sanitize
+SAN_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g -O1
+SAN_ENV   := ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+             LSAN_OPTIONS=suppressions=$(CURDIR)/tests/sanitize/lsan.supp
+SAN_TESTS := test_sensors test_backend test_linux_backend
+
+sanitize: firmware-core/c-hal/include/telemetry_fields.h
+	@if [ "$$(uname -s)" != "Linux" ]; then echo "sanitize: Linux only (LeakSanitizer)"; exit 1; fi
+	@mkdir -p $(SAN_DIR)
+	@for t in $(SAN_TESTS); do \
+		echo "$(CC) [asan+ubsan] $$t"; \
+		$(CC) $(CFLAGS) $(SAN_FLAGS) firmware-core/c-hal/tests/$$t.c $(HAL_SRC) -lm -o $(SAN_DIR)/$$t || exit 1; \
+	done
+	@echo "$(CXX) [asan+ubsan] sim-engine"
+	@$(CXX) $(CXXFLAGS) $(SAN_FLAGS) $(ENGINE_SRC) $(HAL_SRC) -lm -o $(SAN_DIR)/sim-engine
+	@for t in $(SAN_TESTS); do $(SAN_ENV) ./$(SAN_DIR)/$$t || exit 1; done
+	$(SAN_ENV) ./$(SAN_DIR)/sim-engine selftest
+	@echo "SANITIZE PASSED"
+
+rust-lint:
+	CARGO_TARGET_DIR=$(CARGO_DIR) cargo clippy --quiet --manifest-path firmware-core/rust-guard/Cargo.toml --all-targets -- -D warnings
+	cargo fmt --manifest-path firmware-core/rust-guard/Cargo.toml --check
+
+go-lint:
+	cd host-services/go-orchestrator && go vet ./...
+	@sc="$$(command -v staticcheck || echo "$$(go env GOPATH)/bin/staticcheck")"; \
+	if [ -x "$$sc" ]; then echo "staticcheck ./..."; cd host-services/go-orchestrator && "$$sc" ./...; \
+	else echo "go-lint: staticcheck not installed (go install honnef.co/go/tools/cmd/staticcheck@latest); skipped"; fi
 
 sbom:
 	python3 tools/generate_sbom.py

@@ -1,0 +1,4 @@
+{
+  "verdict": "reject",
+  "note": "Unquoted decimal comma adds a column."
+}

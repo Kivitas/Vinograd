@@ -1,0 +1,7 @@
+{
+  "verdict": "reject",
+  "note": "faults column absent from header and rows.",
+  "known_disagreement": {
+    "python": "accept"
+  }
+}

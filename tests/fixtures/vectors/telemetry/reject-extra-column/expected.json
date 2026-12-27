@@ -1,0 +1,7 @@
+{
+  "verdict": "reject",
+  "note": "Unknown trailing column.",
+  "known_disagreement": {
+    "python": "accept"
+  }
+}

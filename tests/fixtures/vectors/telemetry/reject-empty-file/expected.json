@@ -1,0 +1,7 @@
+{
+  "verdict": "reject",
+  "note": "Zero bytes.",
+  "known_disagreement": {
+    "go": "accept"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "verdict": "reject",
+  "note": "Second timestamp is not strictly greater; Java and Go do not check order.",
+  "known_disagreement": {
+    "java": "accept",
+    "go": "accept"
+  }
+}
