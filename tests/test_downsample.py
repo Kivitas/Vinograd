@@ -291,7 +291,8 @@ const page = process.argv[1];
 (async () => {
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
+    const context = await browser.newContext(
+      { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark" });
     const tab = await context.newPage();
     const pageErrors = [];
     tab.on("pageerror", error => pageErrors.push(String(error)));

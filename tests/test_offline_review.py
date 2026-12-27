@@ -87,7 +87,7 @@ const [page, probeUrl] = process.argv.slice(1);
 (async () => {
   const browser = await chromium.launch();
   try {
-    const tab = await browser.newPage();
+    const tab = await browser.newPage({ colorScheme: "dark" });
     const pageErrors = [];
     tab.on("pageerror", error => pageErrors.push(String(error)));
     await tab.addInitScript(() => {

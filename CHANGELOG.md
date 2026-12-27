@@ -10,6 +10,10 @@ Version 3.1.0. See [UPGRADING.md](UPGRADING.md) for the steps.
 
 ### Added
 
+- Offline review page meets WCAG 2.2 AA checks: keyboard control of charts,
+  timeline and map, a skip link, text alternatives, a live region, light, dark,
+  forced-colour and reduced-motion support; axe-core (vendored, test only) and a
+  keyboard walkthrough run in the browser tests
 - `VERSION` and `SCHEMA_VERSION` files, and `make facts` / `make facts-check` to
   regenerate and verify versions and test counts (`docs/generated/facts.md`)
 - `pyproject.toml` with ruff, mypy, pytest and coverage settings; `make lint` and
