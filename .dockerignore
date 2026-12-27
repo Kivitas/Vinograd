@@ -1,7 +1,14 @@
+.git
+.claude/
 build/
-node_modules/
+**/node_modules/
 **/__pycache__/
-.git/
-storage/*.sqlite
+**/*.pyc
+.coverage
+firmware-core/rust-guard/target/
+host-services/typescript-tooling/dist/
+maps/
+storage/*.sqlite*
+storage/panel_settings.json
 *.tse
 *.tsr
