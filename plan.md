@@ -1,139 +1,178 @@
-# Vinograd improvement plan
+# Vinograd overhaul plan
 
-## Goal and review scope
+_Revision 2 · 2026-12-27 · replaces the offline-review plan from commit `33a1a62`/`acd04b6`, whose P0 items have shipped in `3b1b0af`._
 
-Ship a standalone offline viewer for synthetic flight logs. A fresh checkout should open a bundled example, explain what the recorded data shows, and export a reproducible report without network or device access.
+## 0. Scope and ground rules
 
-This plan covers recorded flight phases, orientation and balance indicators, track maps, simulated thrust and mass, mock subsystem status messages, speed traces, and viewer adjustments. The deliverable is a read-only analysis workflow for synthetic data. The status viewer consumes fixture files as input and has no device connection, command interface, or control loop.
+This plan covers engineering quality, safety hardening, the offline review product, data contracts, testing, CI, supply chain, and documentation.
 
-Source review based on [commit 1582c4d](https://github.com/Kivitas/Vinograd/commit/1582c4d0a7fa8f508f7a70ab96da87d26dccc5df). Findings come from source inspection. Builds, runtime behavior, and performance still need verification.
+**Out of scope:** making the vehicle model fly better or hit a point more accurately. That means no work on guidance laws, TVC/fin control tuning, apogee or impact targeting, actuator drive strength or timing, or sensor-node firmware capability. The repo calls itself a missile simulation and can drive real pins. The only changes in that area are ones that **restrict** or **remove** capability (Section 2).
 
-## Current findings
+## 1. Where the project stands (measured 2026-12-27 on this branch)
 
-| Finding | Evidence | Priority |
-|---|---|---|
-| Offline analysis shares a CLI with simulation and device-facing features. | [README](README.md), [CLI](tools/vinograd.py), [build targets](Makefile) | P0 |
-| The CLI launches recording, analysis, and reporting without checking their exit status before printing a success payload. | [CLI stages](tools/vinograd.py#L313-L330) | P0 |
-| The report parses its own CSV, skips many invalid values, and returns three zeroes when a metric has no usable values. Its CSV, Markdown, and PDF are written one after another. | [Summary parser](tools/report.py#L19-L54), [report writes](tools/report.py#L155-L175) | P0 |
-| The SQLite recorder deliberately commits batches to preserve progress when interrupted. The offline plan needs a rule for when an imported run becomes visible as complete. | [Batch commits](tools/record_sqlite.py#L95-L124) | P0 |
-| Schema v4.0 captures simulated thrust, total modeled mass, signed vertical velocity, and Mach. It lacks a dedicated fuel-module message stream, a separate fuel quantity channel, and a speed setpoint. | [Telemetry schema](schemas/telemetry.fields.json), [schema check](Makefile#L106-L109) | P1 |
-| The architecture describes recorded state transitions, fault flags, and file-driven replay. These can be reviewed offline on a common timeline. | [Events and replay](docs/architecture.md#5-events-faults-and-lifecycle) | P1 |
-| The existing mapping workflow relies on regional data downloads and a local SQLite index. A self-contained demo needs a bundled map fixture. | [Map documentation](docs/maps.md) | P1 |
-| CI places build, verification, acceptance, and benchmark work in a single job. The offline viewer can have its own fast check. | [CI workflow](.github/workflows/ci.yml) | P1 |
+| Check | Result |
+|---|---|
+| `make` (C, C++, Rust, Go, Java, TS codegen) | ✅ builds clean (`-Werror` on C/C++/Java) |
+| `make test` | ✅ `ALL TESTS PASSED`, integration and CRC parity (203 vectors) |
+| `python3 -m unittest discover -s tests` | ✅ 59 tests, 1 skipped. ⚠ `ResourceWarning: unclosed database` in `tests/test_pbf_fast.py:95` |
+| `make offline-demo` | ✅ produces `review.html` (45 KB, canvas-based, about 30 ARIA attributes) and a symlinked export |
+| `ruff check tools tests ai simulation` | ❌ 92 findings (45 auto-fixable), including `B023` loop-variable capture and `S110` `try/except/pass` |
+| `mypy tools/vinograd_offline.py` | ❌ 9 errors (Optional misuse around lines 273 and 286) |
 
-## P0 · Separate offline analysis and fix success reporting
+### Inconsistencies found in review
 
-- Add a dedicated offline entry point and build target. Accept local synthetic bundles and supported legacy telemetry CSVs. Exclude device links, hardware backends, and live controls from the offline package.
-- Add a tiny sample bundle and put its opening and export commands first in the README. The demo should need neither map downloads nor a full multi-language build.
-- In the offline workflow, check each required subprocess and its outputs. Include the failed stage and a readable diagnostic in the error. Publish exports from a temporary location only after all required files exist. Keep previous successful exports available after a failed retry.
-- Use a single publication step for each completed export. A re-export gets its own staging directory so it can never mix the previous report's files with partially written replacements.
-- Verify the sample on a clean runner with network access disabled and device access denied. Inject failures in recording, analysis, and export individually, including a failure after the first export format is written. Check the exit code, message, and output directory after each failure.
+| # | Finding | Evidence | Priority |
+|---|---|---|---|
+| F1 | The software interlocks can be switched off from the CLI and the 4-button panel, and the setting persists. | `tools/vinograd.py:445,488`, `tools/panel_menu.py:406-448,910`, README "`--interlocks none`" | **P0** |
+| F2 | The docs contradict each other about real hardware output. The manifest says GPIO/PWM output is *not included*. The README and `actuator_backend.c` say it drives Linux sysfs PWM/GPIO and serial nodes. | `project-manifest.json` `explicitly_not_included`, README §"Optional hardware output" | **P0** |
+| F3 | Version identity is fragmented. The manifest has project `3.0.0` and schema `3.0`, the offline bundle declares telemetry schema `4.0`, the SBOM names `tinsel-alpha… 0.1.0` (CycloneDX 1.5), and Cargo has `0.1.0`. | `project-manifest.json`, `examples/offline/manifest.json`, `sbom.cdx.json`, `Cargo.toml` | P1 |
+| F4 | Test counts in the docs disagree: 17, 51, and 59 Python tests; 40 and 54 selftest checks; 12 and 13 Rust tests. | README table, `project-manifest.json` | P1 |
+| F5 | The main CI workflow says in its own comment that it was never executed. It also mixes build, test, acceptance, and bench in one 25-minute job, and pins actions by mutable tag. | `.github/workflows/ci.yml` header, `offline.yml` | P1 |
+| F6 | The Dockerfile is declared unbuilt and installs unpinned Ubuntu toolchains (`golang-go` and `rustc` may not meet Go 1.22+ or the Rust edition the repo needs). | `Dockerfile` | P2 |
+| F7 | The `build/offline-demo/report` symlink scheme leaves `.report-export-*` generations behind, with no retention or cleanup rule. | `ls build/offline-demo` after the demo | P2 |
+| F8 | Python has no `pyproject.toml`, lint config, type config, or coverage gate. Tools import each other via `sys.path` adjacency (`from report import …`). | `tools/` | P1 |
+| F9 | The offline viewer is a single 1,009-line HTML file with inline JS and hand-rolled canvas charts, so its behavior has no unit tests. | `tools/offline_review/viewer.html` | P1 |
 
-## P1 · Version the log bundle
+## 2. P0 · Safety hardening (do first, block everything else)
 
-- Use a manifest with separate versions for the bundle and telemetry schema, relative artifact paths, a shared time reference, and explicit units. Record the origin of each artifact, including synthetic fixture events and any viewer-derived values. Describe coordinate and angle conventions for displayed fields. Keep generated schema files synchronized through the existing schema check.
-- Define required and optional artifacts. A telemetry-only legacy file should open with clear unavailable states for optional panels. Resolve artifact paths only within the selected bundle and show which optional files were present, absent, or unreadable.
-- Share a parser across viewing and export so both assign the same meaning to a row. Preserve the original timestamps and values. Validate finite numeric values, required columns, and supported versions. Distinguish missing data from recorded zero.
-- Report files and row numbers for invalid data. Support legacy CSV through a documented compatibility path. Where old logs lack metadata, label unknown units or conventions accordingly.
-- Use a transaction for an offline SQLite import, or stage it outside the completed-run view until all required artifacts validate. Preserve the existing recorder's batch durability for callers that rely on it. Retrying an interrupted offline import should produce one completed run.
-- Verify import against current and legacy samples, irregular spacing, duplicate timestamps, invalid numbers, missing columns, and interruption after the first batch. The completed-run list should stay unchanged on failure.
+Goal: no software path can drive a physical output with protections disabled, and the docs say truthfully what the code does.
 
-## P1 · Review the recorded flight from start to finish
+1. **Remove `--interlocks none`.** Delete the option from `tools/vinograd.py`, the panel toggle and its persisted setting in `tools/panel_menu.py`, and the README. Update `tests/test_panel_menu.py:290-299` to assert that a stored `"none"` value loads as `"full"` and logs a warning.
+2. **Fail closed on hardware backends.** The simulation build should compile only the `null` backend. Move the serial and sysfs backends behind a separate, non-default build flag that is excluded from `make`, CI artifacts, and the Docker image. Refuse to start a non-null backend unless the interlock profile is `full` and the run is in `--realtime` bench mode with a recorded operator acknowledgement. Add a test that the default binary has no non-null backend symbols (`nm build/bin/sim-engine | grep -c sysfs` == 0).
+3. **Make the docs truthful.** Reconcile F2: the manifest, README, `docs/hardware.md`, and `docs/security.md` should all list exactly which outputs exist, which build includes them, and that the default build has none.
+4. **Change the default narrative.** Lead the README with the offline review and simulation-only use, and move hardware material into a clearly marked appendix with the safety notice.
+5. **Verify:** `make && make test` green; the new symbol test passes; `grep -rn "interlocks none\|--interlocks" tools docs README.md` returns only the "removed" changelog entry.
 
-**Where.** Add a timeline in the offline viewer and use the same parsed event data in [the report generator](tools/report.py).
+## 3. P1 · One identity, one version, one source of truth
 
-- Show elapsed time, recorded state transitions, and altitude on a shared timeline. Label phase markers as recorded events and show a separate data-quality indicator for missing events or gaps.
-- Selecting an event should move the chart cursor, table selection, and map position to the same recorded time. Preserve each source timestamp. Label a nearest sample with its own timestamp and display the offset from the selected event. Where streams have no documented common time reference, show them separately.
-- Use sequence and time information to distinguish missing records from irregular spacing. Keep events that share a timestamp in a stable order and show when a recording begins or ends mid-event.
-- Provide an overview and a zoomed view around a selected event. Provide a keyboard-accessible event table so users can review a run without relying on chart colors or pointer controls.
-- Verify with a synthetic recording containing an event at the first sample, multiple events at one timestamp, and a missing segment. The timeline and report should agree on event order and time.
+1. **Single version file.** Add a root `VERSION` (SemVer). Codegen stamps it into every language binding, the manifest, the SBOM, and report metadata. Set it to the next major (`4.0.0`), because the schema is already 4.0 and P0 removes a CLI option.
+2. **Generate project facts, don't hand-write them.** Have `make docs-facts` emit test counts, selftest check counts, and field counts into `docs/generated/facts.md`. README and manifest then reference that file instead of hardcoding numbers. Add a `schema-check`-style gate that fails on drift (fixes F3/F4).
+3. **Regenerate the SBOM as CycloneDX 1.6** from real lockfiles (npm, Cargo.lock, go.sum), with the right component name and version. Add it to the release artifacts instead of committing a stale copy.
+4. **Add a `CHANGELOG.md`** (Keep a Changelog format), starting with the P0 removals.
 
-## P1 · Show what the recording can say about balance and orientation
+## 4. P1 · Python modernization
 
-**Where.** Use the available recorded orientation fields from [the telemetry schema](schemas/telemetry.fields.json) in the viewer and report.
+Following current consensus tooling ([Trail of Bits modern-python](https://trailofbits.com/skills/modern-python/), [pydevtools guide](https://pydevtools.com/handbook/explanation/modern-python-project-setup-guide-for-ai-assistants/)):
 
-- Present orientation and angular-rate traces separately where both are recorded. Label axes, units, and sign conventions. Support a shared cursor so readers can see which changes occurred together.
-- Treat heading wraparound as a display issue. Make the convention explicit and keep raw values available in the data table. Do not bridge missing segments. Show unavailable channels as unavailable.
-- Keep summary language tied to observation, such as “the recorded roll angle oscillates in this interval.” Avoid inferring mechanical balance, weight distribution, or cause from the trace alone.
-- Verify with synthetic examples of a steady orientation, visible oscillation, wraparound, and a missing channel. The report should describe the visible pattern consistently with the chart.
+1. Add `pyproject.toml` with `requires-python = ">=3.10"` and a `src/vinograd/` package layout (`offline/`, `report/`, `maps/`, `panel/`, `cli/`). Keep `tools/*.py` as thin shims for one release so existing commands still work.
+2. Use **uv** for environments and a committed `uv.lock`. Keep runtime dependencies at zero for the offline package, which is one of its strengths. Put test and lint tools in dependency groups.
+3. Use **ruff** for lint and format (rule sets `E,F,W,B,S,SIM,UP,RUF,PTH`). Fix the 92 findings, starting with `B023` and `S110`. Turn on **mypy `--strict`** for `vinograd.offline` and `vinograd.report` first, then widen.
+4. Move to **pytest**, keeping the existing `unittest` cases as-is, with `pytest-cov`. Set a coverage floor of 80% on `vinograd.offline` and `vinograd.report`, and run with `-W error::ResourceWarning` (fixes the unclosed SQLite handle).
+5. Add **Hypothesis** property tests for the shared telemetry parser:
+   - Round-trip: parse → serialize → parse is identity on valid rows.
+   - Missing ≠ zero is preserved.
+   - Non-finite values, duplicate or decreasing timestamps, and `uint64` overflow are rejected with a row number.
+   - `bundle_file()` never resolves outside the bundle (fuzz `..`, symlinks, absolute paths, NUL bytes).
 
-## P1 · Make offline maps interpretable
+## 5. P1 · Offline review product, v2
 
-**Where.** Review [map ingestion and conventions](docs/maps.md), and add a local track view for the offline bundle.
+Benchmarks for the target experience are PlotJuggler and Foxglove. Both offer a single shared timeline cursor across every plot, saved layouts, and fully offline/air-gapped desktop use ([PX4 PlotJuggler docs](https://docs.px4.io/main/ko/log/plotjuggler_log_analysis.html), [Foxglove comparison](https://foxglove.dev/robotics/rviz-vs-foxglove-vs-rerun)). Vinograd's advantage is that it needs zero installs and is a single file. Keep that.
 
-- Bundle a small fictional map with a synthetic track. Show start and end markers, a scale, a legend, and a time-linked cursor. Include a map-free chart and table fallback when no track is present.
-- Validate GeoJSON coordinate order and valid bounds. Fit the view to the recorded track. Break the line across missing segments. Display altitude separately and identify its reference where documented.
-- Add pan, zoom, reset-to-track, and visibility toggles for the track and event markers. Preserve attribution and license notices for any external background data included with a bundle.
-- Verify single-point tracks, empty tracks, missing coordinates, reversed coordinate order in a known fixture, and runs that straddle the antimeridian. Confirm the bundled demo loads without fetching map tiles.
+### 5.1 Viewer architecture
+- Split `viewer.html` into `viewer/src/*.ts` modules (data model, timeline, charts, map, table, a11y), plus a build step that **inlines** everything back into one self-contained HTML file. The output stays one file with no network access. Add a CSP meta tag `default-src 'none'; script-src 'self' 'unsafe-inline'; img-src data:` to enforce that.
+- Unit-test the TS modules (`node --test` or vitest). End-to-end test the generated page with the preinstalled Playwright and Chromium, in a network-blocked context: load, cursor sync, keyboard navigation, export parity.
+- **Charts:** either vendor [uPlot](https://github.com/leeoniya/uPlot) (MIT, roughly 40–50 KB min, canvas, built for time series) or keep the custom renderer. Either way, add **min/max-preserving downsampling** (M4 or MinMaxLTTB) to about one point per pixel column, so peaks and gaps survive ([tsdownsample paper](https://arxiv.org/abs/2307.05389)). Summaries are always computed from the original samples.
 
-## P1 · Review mock fuel-module communication from files
+### 5.2 Features
+- **Layouts:** save and restore panel arrangement and channel selection as a small JSON file next to the review, never inside the bundle. Warn about channels a layout references that the log lacks, as PlotJuggler does.
+- **Multi-run compare:** open two bundles, align them by a recorded event (for example `LIFTOFF`) or by t₀, and overlay channels with distinct dash patterns as well as colors.
+- **Data-quality panel:** gaps, sequence discontinuities, duplicate timestamps, non-finite rejects, and optional artifacts that are present, absent, or unreadable. Each item links to its row and time.
+- **Search and jump:** type an event name or a time (`t=12.5`) to move the cursor.
+- **Deep links:** `review.html#t=12.5&ch=altitude_m,mach` restores the view.
 
-**Where.** Add an optional synthetic status fixture to the offline bundle and a status table beside the [recorded events](docs/architecture.md#5-events-faults-and-lifecycle). Keep this fixture separate from the canonical telemetry schema.
+### 5.3 Accessibility (WCAG 2.2 AA)
+- Every pointer interaction (cursor, zoom, pan, window select) has a keyboard equivalent (SC 2.1.1). Show visible focus and do not obscure it (SC 2.4.7, 2.4.11).
+- Color is never the only cue (SC 1.4.1). Series also differ by dash or marker, and phase markers carry text labels.
+- Each chart gets a generated text summary and a linked, sortable data table ([Deque on interactive charts](https://www.deque.com/blog/how-to-make-interactive-charts-accessible/), [UK Analysis Function checklist](https://analysisfunction.civilservice.gov.uk/policy-store/charts-a-checklist)).
+- Gate releases on axe-core run through Playwright.
 
-- Model an imported status history as fixture rows with a timestamp, source label, display status, and optional note. Show the last recorded observation and its age relative to the playback cursor. Use distinct states for no fixture, no observation yet, and an explicit unavailable status in the fixture.
-- Preserve source order and display timestamps when messages tie or arrive out of sequence. Report duplicate and malformed entries in the import summary. Keep the timeline readable when some rows are unavailable and report how many valid entries were shown.
-- Include one fixture with status changes and a gap, plus a legacy run with no status fixture. An absent entry should remain absent in the viewer and export. Keep the source label visible so a fixture status cannot be mistaken for a measurement.
-- Verify that opening, seeking through, and exporting a status stream works with network and device access disabled. The offline fixture has no device protocol or outgoing messages.
+### 5.4 Reports
+- **Deterministic exports:** honor [`SOURCE_DATE_EPOCH`](https://reproducible-builds.org/specs/source-date-epoch/) for PDF `CreationDate`/`ModDate`/`ID` and Markdown headers, and sort all keys. A CI check exports twice and compares SHA-256.
+- **Export retention:** keep the last N (default 3) `.report-export-*` generations and remove older ones only after the new symlink swap succeeds (fixes F7).
+- Add a `report.json` (machine-readable, schema-validated) alongside CSV, MD, and PDF. Generate all human formats from that one object to guarantee parity.
 
-## P1 · Review recorded thrust and mass
+## 6. P1 · Data formats and interchange
 
-**Where.** Add a panel and report rows backed by the shared parser for [`thrust_n` and `mass_kg`](schemas/telemetry.fields.json).
+- **Keep CSV plus the manifest as the canonical bundle** (human-diffable, zero dependencies). Publish a JSON Schema for `manifest.json`, `events.json`, `status.json`, and the GeoJSON track profile, and validate it in every language that reads bundles.
+- **Optional MCAP export** (`vinograd_offline.py export --format mcap`) so recordings open in Foxglove and PlotJuggler. MCAP is a self-describing, seekable container for timestamped multi-channel data, with schemas embedded ([mcap.dev](https://mcap.dev/guides), [Foxglove intro](https://foxglove.dev/blog/introducing-the-mcap-file-format)). Use JSON-schema channels so no ROS dependency is needed. Make this an optional extra, not a runtime requirement.
+- **Optional Parquet export** for analysis notebooks, when `pyarrow` is present.
+- **Legacy compatibility:** keep a fixture corpus `tests/fixtures/bundles/{v3,v4,telemetry-only,broken-*}` and test it in CI forever.
 
-- Label `thrust_n` as simulated thrust and `mass_kg` as modeled total mass. Where a recorded fuel amount is unavailable, show that explicitly. Total mass alone provides no separate fuel quantity or balance reading.
-- Show the source channel and units, valid sample count, missing sample count, and the highest recorded thrust sample and timestamp for the selected interval. Keep leading and trailing gaps visible. A recorded zero and an absent sample should be distinguishable in the chart, table, Markdown, and PDF.
-- Link thrust and mass charts to the same time cursor as the phase and status timelines. Display the sample times for each stream. Keep descriptions observational when changes appear near one another.
-- Verify all-zero thrust, a missing thrust channel, an isolated recorded peak, and status events that fall between telemetry samples. The original sample values and timestamps should agree across every output.
+## 7. P1 · Cross-language quality
 
-## P1 · Make recorded speed easy to read
+| Language | Add |
+|---|---|
+| C / C++ | `-fsanitize=address,undefined` test build (`make sanitize`); `clang-tidy` and `cppcheck` in CI; libFuzzer harnesses for the `VG1` frame parser, CSV reader, and `TSR1` replay reader |
+| Rust | `cargo clippy -D warnings`, `cargo fmt --check`, `cargo deny` (licenses and advisories), `cargo fuzz` on `csvval` and `frames`; commit `Cargo.lock` |
+| Go | `go vet`, `staticcheck`, `govulncheck`; native `go test -fuzz` for frame decoding |
+| Java | Add a JUnit 5 suite alongside the selftest; `-Xlint:all -Werror` already present |
+| TypeScript | `tsc --strict`, eslint, and `npm audit --omit=dev` |
+| All | The cross-language **golden vector corpus**: one directory of input files with expected verdicts, checked by every validator, extending the existing CRC parity approach to the telemetry and actuator validators |
 
-**Where.** Add speed and altitude panels using [the telemetry schema](schemas/telemetry.fields.json) and the shared offline parser.
+The crypto in `rust-guard/src/crypto.rs` (459 lines, AES-256-CTR plus HMAC) is hand-written. Replace it with the audited RustCrypto crates (`aes`, `ctr`, `hmac`, `sha2`), or better, an AEAD (`chacha20poly1305` or `aes-gcm`). Keep the old format readable behind a version byte, and add known-answer tests from the NIST and RFC vectors.
 
-- Label `vertical_speed_mps` as signed vertical speed with positive values upward. Label Mach as a ratio. Keep ground speed and airspeed unavailable unless they are explicitly supplied. Avoid a generic “speed” label for either current field.
-- Let the reader inspect how the recorded speed trace changes across phases and data gaps by selecting a time window and stepping through original samples. Use separate plot scales for vertical speed and Mach and keep the zero line visible for signed vertical speed.
-- Provide a display unit selector for vertical speed. Report the maximum and minimum signed samples with timestamps so a descending interval remains interpretable. Show the selected interval's duration, sample count, and missing-data count.
-- Preserve visible peaks and gaps when reducing points for rendering. Use original samples for summaries, even when the chart displays fewer points.
-- Verify a stationary sample, a short recorded peak, irregular sampling, missing values, and unit switching against a fixture with known values.
+## 8. P1 · CI and supply chain
 
-## P1 · Make viewer adjustments reversible
+1. **Split `ci.yml`** into parallel jobs: `lint`, `build-<lang>` matrix, `unit`, `integration`, `offline` (existing), `acceptance` (nightly plus on release tags), `bench` (nightly, results uploaded and trended, not gated). Delete the "not executed" comment once the workflow has actually run green.
+2. **Pin every action by full commit SHA** with a version comment, and let Dependabot or Renovate bump them ([GitHub secure-use docs](https://docs.github.com/en/actions/reference/security/secure-use), [SHA-pinning policy changelog](https://github.blog/changelog/2025-08-15-github-actions-policy-now-supports-blocking-and-sha-pinning-actions/)). Set `permissions: contents: read` at workflow level in `ci.yml` as `offline.yml` already does.
+3. **Add the [OpenSSF Scorecard](https://github.com/ossf/scorecard) action** and work through its checks (Pinned-Dependencies, Token-Permissions, Branch-Protection, Dangerous-Workflow).
+4. **Release provenance:** build release artifacts (offline package zip, SBOM, demo report) in a tagged workflow and attach SLSA build provenance (`actions/attest-build-provenance`).
+5. **Dependabot** for npm, cargo, gomod, github-actions, and pip/uv.
+6. **Docker:** pin the base image by digest, install toolchains at versions matching CI (official Go and Rust tarballs, not distro packages), build it in CI, and run `make test` inside it (fixes F6). Make the default `CMD` the offline demo, not a sim run.
 
-- Support playback speed, pause, single-sample stepping, a selected time window, visible channels, axis reset, and display units. Label playback multipliers separately from recorded speed.
-- Apply viewing preferences in memory or in a separate local preferences file. Keep the imported recording read-only. If a report exports a selected interval or displayed units, print those settings in the report header.
-- Verify that changing preferences leaves the source bundle byte-for-byte unchanged. Check that resetting the view restores defaults and that the exported interval matches the on-screen selection.
+## 9. P2 · Developer experience and docs
 
-## P1 · Align report exports with the viewer
+- `make help` (self-documenting targets), `make doctor` (checks toolchain versions), and a `.devcontainer/` matching the Docker image.
+- `pre-commit` hooks: ruff, rustfmt, gofmt, clang-format, and schema-check.
+- Docs restructure:
+  - `docs/offline/` (quick start, bundle format, accessibility statement)
+  - `docs/simulation/` (architecture, scenarios, determinism)
+  - `docs/safety.md` (what the default build can and cannot do, and why `--interlocks none` was removed)
+  - `docs/contributing.md`
+  - ADRs under `docs/adr/` for the big decisions in this plan (CSV canonical vs MCAP, viewer bundling, crypto replacement)
+- `CONTRIBUTING.md`, `SECURITY.md` (private reporting), `CODE_OF_CONDUCT.md`.
 
-**Where.** Use the shared parser and summaries in [CSV, Markdown, and PDF generation](tools/report.py).
+## 10. P2 · Performance, measured first
 
-- Carry the same channel names, units, valid counts, missing counts, and selected time window into every format. Use a readable unavailable marker when statistics cannot be computed. Show the imported artifact versions and the report generator version in the report metadata.
-- Distinguish import errors from optional-artifact warnings. A usable telemetry file with an absent optional map or status fixture should still export. Include the same warning text in the viewer and the human-readable reports.
-- Compare normalized report content on repeat exports from the same fixture and view settings. Verify zero versus unavailable, first and last timestamps, tied events, the highest recorded sample, and truncated or missing optional artifacts.
+- Extend `tools/vinograd_offline_benchmark.py` to three synthetic sizes (10³, 10⁵, 10⁷ rows). Record parse time, peak RSS (`tracemalloc` plus `resource`), HTML size, browser time to first draw (Playwright), and export time.
+- Store results per commit as CI artifacts and fail on regressions over 20% at the 10⁵ size only, since smaller sizes are too noisy.
+- Only then choose optimizations: streaming CSV parse, columnar `array('d')` storage, a binary-packed (base64 `Float64Array`) payload in the HTML instead of JSON numbers, and Web-Worker downsampling.
 
-## P1 · Put offline verification in CI
+## 11. Delivery sequence (one PR each, each green on its own)
 
-- Add a dedicated job in [the CI workflow](.github/workflows/ci.yml) with a matching local target in [the Makefile](Makefile). Cover import compatibility, report failure handling, and the boundary between offline packaging and device-facing components.
-- Upload the synthetic sample report as a CI artifact. Once the job is stable, require it for changes to the offline product.
-- Confirm that a malformed fixture or failed exporter fails the job, and that a passing job produces the expected artifact.
+| # | PR | Depends on | Size |
+|---|---|---|---|
+| 1 | **Safety hardening**: remove `--interlocks none`, fail-closed backends, symbol test, truthful docs (§2) | – | M |
+| 2 | **Version and facts**: `VERSION`, generated facts, CHANGELOG, SBOM 1.6 (§3) | 1 | S |
+| 3 | **Python packaging**: `pyproject`, uv, ruff and mypy clean on offline and report, pytest and coverage (§4.1–4.4) | 1 | M |
+| 4 | **CI split and SHA pinning**, Scorecard, Dependabot (§8.1–8.3, 8.5) | 3 | S |
+| 5 | **Parser property tests** and fixture corpus (§4.5, §6 legacy) | 3 | S |
+| 6 | **Viewer modularization**: TS sources, inline build, CSP, Playwright E2E (§5.1) | 4 | L |
+| 7 | **Viewer accessibility**, axe gate (§5.3) | 6 | M |
+| 8 | **Viewer features**: layouts, multi-run compare, data-quality panel, deep links (§5.2) | 6 | L |
+| 9 | **Deterministic reports**, `report.json`, export retention (§5.4) | 3 | M |
+| 10 | **Cross-language hardening**: sanitizers, linters, fuzzers, golden corpus (§7) | 4 | L |
+| 11 | **Crypto replacement** with KATs and format versioning (§7) | 10 | M |
+| 12 | **MCAP and Parquet exporters** plus JSON Schemas (§6) | 5, 9 | M |
+| 13 | **Docker and devcontainer**, release workflow with provenance (§8.4, 8.6, §9) | 4 | M |
+| 14 | **Benchmarks and optimizations** (§10) | 6, 9 | M |
 
-## P2 · Measure before optimizing
+## 12. Definition of done for the overhaul
 
-- Extend [the benchmark](tools/benchmark.py) or add an offline benchmark target covering import time, peak memory, time to first plot, and export time at three synthetic log sizes.
-- Record baseline results on the same runner. Use them to choose between streaming import and chart point reduction. Repeat the benchmark after each optimization and check that event times, visible gaps, and peak summaries still agree with the source.
+- No CLI flag, panel setting, or config file can disable the interlocks. The default build contains only the `null` actuator backend, verified by test.
+- README, manifest, SBOM, and report metadata all show the same version and generated test counts.
+- `ruff`, `mypy --strict` (offline and report), `clippy -D warnings`, `go vet`/`staticcheck`, and `clang-tidy` are clean in CI. ASan and UBSan runs are green.
+- All workflow actions are SHA-pinned, workflows default to read-only tokens, and Scorecard runs on `main`.
+- The offline review opens from a fresh checkout with no network, passes axe-core with zero serious violations, is fully keyboard-operable, and exports byte-identical reports twice under a fixed `SOURCE_DATE_EPOCH`.
+- Recordings export to MCAP and open in a third-party viewer. Legacy v3 and telemetry-only bundles still review and export.
+- Benchmarks at three sizes are published per commit, with a regression gate at 10⁵ rows.
 
-## Pull request sequence
+## Sources
 
-1. **Offline entry point and demo.** Add the isolated package, the local fixture, and the README quick start.
-2. **Reliable import and export.** Add the manifest, compatibility parsing, explicit stage failures, and atomic report publishing.
-3. **Timeline, orientation, speed, and adjustments.** Add synchronized views and verify chart, table, and report parity.
-4. **Mock status, thrust, and mass review.** Add the optional fixture and recorded-channel panels. Verify older files, zero versus missing, and timestamp alignment.
-5. **Offline map.** Add the bundled map, track cursor, map-free fallback, and geographic edge cases.
-6. **CI and baseline.** Add checks alongside each preceding change, require the offline job once stable, and publish repeatable performance results.
-
-## Release criteria
-
-- A fresh checkout opens the bundled demo and exports a report using the documented offline commands.
-- The demo runs with networking and device access disabled.
-- The timeline, map, chart, and report agree at fixture event timestamps. Unaligned streams, sample gaps, and absent channels remain visible across every view.
-- The offline reviewer shows mock status, simulated thrust, and total mass with provenance. A legacy bundle with telemetry alone can still be reviewed and exported.
-- An interrupted import leaves no newly visible completed run. An interrupted or failed export exits nonzero and preserves the previous completed export.
-- Changing playback, units, or chart settings leaves source logs unchanged.
-- CI verifies the same entry point described in the README and exposes the demo report as an artifact.
+- MCAP: [mcap.dev guides](https://mcap.dev/guides) · [Foxglove: introducing MCAP](https://foxglove.dev/blog/introducing-the-mcap-file-format) · [ROS format evaluation thread](https://discourse.openrobotics.org/t/evaluation-of-robotics-data-recording-file-formats/22588.md) · [tabular2mcap](https://pypi.org/project/tabular2mcap/)
+- Viewers: [PX4 PlotJuggler log analysis](https://docs.px4.io/main/ko/log/plotjuggler_log_analysis.html) · [ArduPilot PlotJuggler thread](https://discuss.ardupilot.org/t/log-inspection-with-plotjuggler/122216) · [Foxglove vs RViz vs Rerun](https://foxglove.dev/robotics/rviz-vs-foxglove-vs-rerun)
+- Charts and downsampling: [uPlot](https://github.com/leeoniya/uPlot) · [uPlot LTTB discussion](https://github.com/leeoniya/uPlot/pull/1025) · [tsdownsample / MinMaxLTTB](https://arxiv.org/html/2307.05389v1) · [Tinybird on fast charts](https://www.tinybird.co/blog/Fast-Charts-real-Time-Data)
+- CI security: [GitHub Actions secure use](https://docs.github.com/en/actions/reference/security/secure-use) · [SHA-pinning policy](https://github.blog/changelog/2025-08-15-github-actions-policy-now-supports-blocking-and-sha-pinning-actions/) · [OpenSSF Scorecard](https://github.com/ossf/scorecard) · [Nearform on pinning](https://nearform.com/insights/why-you-should-pin-your-github-actions-by-commit-hash)
+- Python: [Trail of Bits modern-python](https://trailofbits.com/skills/modern-python/) · [pydevtools setup guide](https://pydevtools.com/handbook/explanation/modern-python-project-setup-guide-for-ai-assistants/)
+- Reproducibility: [SOURCE_DATE_EPOCH spec](https://reproducible-builds.org/specs/source-date-epoch/) · [reproducible-builds timestamps](https://reproducible-builds.org/docs/timestamps/)
+- Accessibility: [Deque: interactive charts](https://www.deque.com/blog/how-to-make-interactive-charts-accessible/) · [UK Analysis Function chart checklist](https://analysisfunction.civilservice.gov.uk/policy-store/charts-a-checklist) · [Tufts data visualizations](https://it.tufts.edu/guides/digital-accessibility/data-visualizations) · [Smashing: accessibility standards for charts](https://smashingmagazine.com/2024/02/accessibility-standards-empower-better-chart-visual-design)
