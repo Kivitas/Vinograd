@@ -20,3 +20,4 @@ maps/
 .coverage
 .pytest_cache/
 .hypothesis/
+dist/
