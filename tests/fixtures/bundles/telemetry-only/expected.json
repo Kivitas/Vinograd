@@ -1,0 +1,13 @@
+{
+  "verdict": "ok",
+  "warnings": [
+    "No optional events artifact",
+    "No optional status artifact",
+    "No optional track artifact"
+  ],
+  "samples": {
+    "altitude_m": [10.0, null, 12.0],
+    "roll_deg": [0.0, 5.0, null],
+    "mass_kg": [null, null, null]
+  }
+}

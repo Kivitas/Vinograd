@@ -1,0 +1,14 @@
+{
+  "verdict": "ok",
+  "warnings": [
+    "telemetry.csv:2: invalid altitude_m",
+    "telemetry.csv:3: invalid roll_deg",
+    "telemetry.csv:4: invalid altitude_m",
+    "events, entry 1:",
+    "No optional status artifact",
+    "Track feature 1, point 2:",
+    "Track feature 1, point 3:"
+  ],
+  "samples": {"altitude_m": [null, 11.0, null], "roll_deg": [0.0, null, 2.0]},
+  "track_points": 1
+}

@@ -1,0 +1,6 @@
+{
+  "verdict": "ok",
+  "warnings": [
+    "Sequence discontinuities occur before 1 recorded samples."
+  ]
+}

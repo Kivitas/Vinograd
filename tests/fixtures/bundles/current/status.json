@@ -1,0 +1,5 @@
+[
+  {"timestamp_us": 1500000, "source": "Mock fuel module", "status": "Available", "note": "Fixture observation"},
+  {"timestamp_us": 2100000, "source": "Mock fuel module", "status": "Unavailable", "note": "Explicit status in the fixture"},
+  {"timestamp_us": 4650000, "source": "Mock fuel module", "status": "Available"}
+]

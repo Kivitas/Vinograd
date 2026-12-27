@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "telemetry_schema": "4.0",
+  "title": "Synthetic non-finite values",
+  "telemetry": "telemetry.csv",
+  "events": "events.json",
+  "track": "track.geojson"
+}
