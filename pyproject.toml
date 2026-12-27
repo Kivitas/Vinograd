@@ -25,7 +25,10 @@ select = ["E", "F", "W", "B", "S", "SIM", "UP", "RUF"]
 
 [tool.mypy]
 strict = true
-files = ["tools/vinograd_offline.py", "tools/report.py"]
+files = [
+    "tools/vinograd_offline.py", "tools/report.py",
+    "tools/bench_stats.py", "tools/offline_bench_ab.py", "tools/offline_bench_worker.py",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

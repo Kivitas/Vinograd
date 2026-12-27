@@ -3,6 +3,8 @@
 #   make offline-demo  build the standalone review page and sample reports
 #   make offline-test  run the standalone Python review tests
 #   make offline-bench measure offline import, page generation, and export
+#   make bench-ab   paired offline benchmark against BASE=<ref> (SIZES, ROUNDS)
+#   make bench-ceiling  fail if the 10^6-row export exceeds benchmarks/budgets.json
 #   make test       unit tests + cross-language integration + schema check
 #   make acceptance full acceptance suite (11 tests incl. stress/restart)
 #   make bench      throughput benchmark (records/sec, measured)
@@ -32,7 +34,7 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench bench-ab bench-ceiling linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint
 all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/test_linux_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
@@ -155,6 +157,19 @@ offline-test:
 
 offline-bench:
 	python3 tools/vinograd_offline_benchmark.py --output build/offline-benchmark.json
+
+# Paired A/B run of this working tree against BASE (default: merge-base with main,
+# else HEAD~1). Only the memory ceiling can fail it; timing differences never do.
+BASE   ?=
+SIZES  ?= 1000 100000 1000000
+ROUNDS ?= 5
+
+bench-ab:
+	python3 tools/offline_bench_ab.py $(if $(BASE),--base '$(BASE)') --sizes $(SIZES) --rounds $(ROUNDS) \
+		--output build/bench-ab.json
+
+bench-ceiling:
+	python3 tools/offline_bench_ab.py --ceiling-only --output build/bench-ceiling.json
 
 linkcheck:
 	python3 tools/check_links.py
