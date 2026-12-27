@@ -103,6 +103,9 @@ jobs:
       - name: Opt-in hardware build and backend tests
         run: make hardware-test
 
+      - name: Go fuzz (aggregate parser)
+        run: cd host-services/go-orchestrator && go test -run=^$ -fuzz=FuzzAggregate -fuzztime=30s .
+
       - name: Dependency and secret audit
         run: make audit-deps
 
@@ -185,6 +188,22 @@ jobs:
           go install honnef.co/go/tools/cmd/staticcheck@latest || echo "staticcheck install failed; go-lint will skip it"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           PATH="$(go env GOPATH)/bin:$PATH" make go-lint
+
+      - name: TypeScript lint and dependency audit
+        if: ${{ !cancelled() }}
+        run: |
+          cd host-services/typescript-tooling
+          npm ci
+          npm run lint
+          npm run build
+          npm audit --omit=dev
+
+      - name: Go vulnerability scan
+        if: ${{ !cancelled() }}
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          cd host-services/go-orchestrator && govulncheck ./...
 
   harden:
     runs-on: ubuntu-latest

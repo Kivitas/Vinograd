@@ -40,7 +40,7 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check hardware-build hardware-test offline-demo offline-test offline-bench viewer-build viewer-test linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint bundle-schemas
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check hardware-build hardware-test offline-demo offline-test offline-bench viewer-build viewer-test linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint bundle-schemas help doctor
 all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
@@ -251,5 +251,10 @@ hardware-check:
 	./build/bin/test_backend
 	python3 -m unittest tests.test_safety_hardening -v
 
-clean:
-	rm -rf build
+help:
+	@echo "Vinograd make targets:"
+	@grep -E '^[a-zA-Z0-9_.-]+:' Makefile | grep -v ':=' | grep -v '^\.PHONY' | sed 's/:.*//' | sort | uniq
+
+doctor:
+	python3 tools/doctor.py
+

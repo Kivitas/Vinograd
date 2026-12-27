@@ -5,10 +5,14 @@
   "description": "Headless TypeScript telemetry checker (no UI, no dashboard)",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "check": "node dist/validate.js"
+    "check": "node dist/validate.js",
+    "lint": "eslint ."
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "eslint": "^10.17.0",
     "typescript": "^5.5.4"
   }
 }
