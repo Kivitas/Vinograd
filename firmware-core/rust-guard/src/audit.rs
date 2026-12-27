@@ -29,7 +29,12 @@ pub fn build(rows: &[String]) -> Vec<Entry> {
     for (i, row) in rows.iter().enumerate() {
         let row_hash = sha256(row.as_bytes());
         let hash = commit(i as u64, &row_hash, &prev);
-        entries.push(Entry { seq: i as u64, row_hash, prev_hash: prev, hash });
+        entries.push(Entry {
+            seq: i as u64,
+            row_hash,
+            prev_hash: prev,
+            hash,
+        });
         prev = hash;
     }
     entries

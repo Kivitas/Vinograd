@@ -1,0 +1,8 @@
+{
+  "verdict": "reject",
+  "note": "Full-width digits; Python float() accepts them.",
+  "reason": "gyro_x",
+  "known_disagreement": {
+    "python": "accept"
+  }
+}

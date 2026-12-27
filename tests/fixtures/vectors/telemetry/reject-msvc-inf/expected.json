@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "MSVC printf infinity.",
+  "reason": "gyro_x"
+}

@@ -1,0 +1,7 @@
+{
+  "verdict": "accept",
+  "note": "Whitespace after a number; Go splits after trimming only the whole line.",
+  "known_disagreement": {
+    "go": "reject"
+  }
+}

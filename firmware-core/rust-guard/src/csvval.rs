@@ -51,7 +51,12 @@ pub fn parse_record(f: &[&str]) -> Result<Record, String> {
     for &(name, idx, _, _) in INT_FIELDS {
         ints[idx] = Some(parse_i64(f[idx]).map_err(|e| format!("{name}:{e}"))?);
     }
-    let rec = Record { timestamp_us, seq, floats, ints };
+    let rec = Record {
+        timestamp_us,
+        seq,
+        floats,
+        ints,
+    };
     validate(&rec)?;
     Ok(rec)
 }
@@ -62,18 +67,14 @@ pub fn validate(r: &Record) -> Result<(), String> {
         match r.floats[idx] {
             None => return Err(format!("{name}:missing")),
             Some(v) if !v.is_finite() => return Err(format!("{name}:non_finite")),
-            Some(v) if v < min || v > max => {
-                return Err(format!("{name}:out_of_range:{v}"))
-            }
+            Some(v) if v < min || v > max => return Err(format!("{name}:out_of_range:{v}")),
             Some(_) => {}
         }
     }
     for &(name, idx, min, max) in INT_FIELDS {
         match r.ints[idx] {
             None => return Err(format!("{name}:missing")),
-            Some(v) if v < min || v > max => {
-                return Err(format!("{name}:out_of_range:{v}"))
-            }
+            Some(v) if v < min || v > max => return Err(format!("{name}:out_of_range:{v}")),
             Some(_) => {}
         }
     }
@@ -116,7 +117,12 @@ pub struct Summary {
 }
 
 pub fn validate_document(text: &str) -> Summary {
-    let mut summary = Summary { rows: 0, errors: 0, warnings: 0, first_error: None };
+    let mut summary = Summary {
+        rows: 0,
+        errors: 0,
+        warnings: 0,
+        first_error: None,
+    };
     let mut lines = text.lines();
     let header = lines.next().unwrap_or("");
     if header.trim() != EXPECTED_HEADER {
@@ -143,7 +149,11 @@ pub fn validate_document(text: &str) -> Summary {
                         summary.first_error = Some(format!(
                             "line{}:{}",
                             i + 2,
-                            if ts_regression { "timestamp_not_monotonic" } else { "seq_gap" }
+                            if ts_regression {
+                                "timestamp_not_monotonic"
+                            } else {
+                                "seq_gap"
+                            }
                         ));
                     }
                 } else {

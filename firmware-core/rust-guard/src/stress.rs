@@ -73,7 +73,8 @@ pub fn run(messages: usize, threads: usize) -> Result<StressReport, String> {
         verified += 1;
     }
     for h in handles {
-        h.join().map_err(|_| "producer_thread_panicked".to_string())?;
+        h.join()
+            .map_err(|_| "producer_thread_panicked".to_string())?;
     }
 
     // Deliberate forgery must be rejected by the same check.

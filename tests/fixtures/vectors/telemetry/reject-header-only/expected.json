@@ -1,0 +1,10 @@
+{
+  "verdict": "reject",
+  "note": "Header with no records.",
+  "known_disagreement": {
+    "rust": "accept",
+    "ts": "accept",
+    "java": "accept",
+    "go": "accept"
+  }
+}

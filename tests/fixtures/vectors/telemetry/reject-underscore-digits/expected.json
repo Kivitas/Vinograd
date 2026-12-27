@@ -1,0 +1,9 @@
+{
+  "verdict": "reject",
+  "note": "Digit separator; Go strconv.ParseFloat and Python float() accept it.",
+  "reason": "gyro_x",
+  "known_disagreement": {
+    "go": "accept",
+    "python": "accept"
+  }
+}
