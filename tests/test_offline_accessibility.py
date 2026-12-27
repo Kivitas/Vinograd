@@ -68,13 +68,17 @@ class AccessibilityTest(unittest.TestCase):
                 page = root / name
                 page.write_bytes(review.render_view(review.load_bundle(source)).encode("utf-8"))
                 pages.append(str(page.resolve()))
+            compared = root / "compare.html"
+            review.write_view(review.load_bundle(ROOT / "examples" / "offline"), compared,
+                              compare=review.load_bundle(ROOT / "tests" / "fixtures" / "bundles" / "telemetry-only"))
+            pages.append(str(compared.resolve()))
             result = subprocess.run(
                 [node, str(WALKTHROUGH), str(VENDOR / "axe.min.js"), *pages],
                 capture_output=True, text=True, timeout=600, env=env, check=False,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         outcomes = [json.loads(line) for line in result.stdout.strip().splitlines()]
-        self.assertEqual([outcome["page"] for outcome in outcomes], ["demo.html", "long.html"])
+        self.assertEqual([outcome["page"] for outcome in outcomes], ["demo.html", "long.html", "compare.html"])
         for outcome in outcomes:
             with self.subTest(page=outcome["page"]):
                 self.assertEqual(outcome["scans"], 12)

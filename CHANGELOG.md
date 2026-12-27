@@ -10,6 +10,12 @@ Version 3.1.0. See [UPGRADING.md](UPGRADING.md) for the steps.
 
 ### Added
 
+- Offline review page: saved chart layouts (versioned JSON export and import,
+  remembered in `localStorage` where allowed), chart reordering, deep links to a
+  time window, cursor and channels in the URL fragment, and a per-channel data
+  quality table with links to each problem
+- `view --compare B`: two runs on one page, aligned on elapsed time, with a
+  difference table; the page budget is split between them
 - Offline review page meets WCAG 2.2 AA checks: keyboard control of charts,
   timeline and map, a skip link, text alternatives, a live region, light, dark,
   forced-colour and reduced-motion support; axe-core (vendored, test only) and a
