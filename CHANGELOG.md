@@ -48,8 +48,15 @@ See [UPGRADING.md](UPGRADING.md) for the steps.
   data). The old AES-256-CTR + HMAC format (versions 0 and 1) stays readable
   read-only and is flagged deprecated on `open`. Key sources are documented
   in `docs/security.md`.
-- `firmware-core/rust-guard/deny.toml` and CI jobs for hardware build,
-  fuzzing, MCAP/Parquet extras and benchmarks.
+- `firmware-core/rust-guard/deny.toml` and CI jobs for the opt-in hardware
+  build/tests (`make hardware-test`), cargo-deny, C/C++ static analysis,
+  MCAP/Parquet extras, viewer build/E2E checks and the nightly offline
+  benchmark.
+- Offline benchmark at 10^3, 10^5 and 10^7 rows with parse/peak RSS/HTML
+  size/browser first-plot/export measurements and an optional 10^5-row
+  regression gate (`--baseline`, 20% threshold).
+- Deterministic in-crate fuzz-smoke tests: random and mutated byte streams
+  through frame decoding and CSV validation must never panic.
 
 ### Changed
 

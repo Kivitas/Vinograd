@@ -266,6 +266,9 @@ for (const channel of recording.channels) {
   const details = element("details");
   details.append(element("summary", "Data table for " + channelLabel));
   const tableWrap = element("div", null, "table-scroll");
+  tableWrap.tabIndex = 0;
+  tableWrap.setAttribute("role", "region");
+  tableWrap.setAttribute("aria-label", "Data table for " + channelLabel);
   const table = element("table");
   const tableCaption = element("caption", channelLabel + " values in the current window, at most 250 rows. Sort by column header.");
   table.append(tableCaption);

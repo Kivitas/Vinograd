@@ -24,6 +24,8 @@ make test       # schema check, unit tests, self tests, integration
 make acceptance # 11 acceptance tests (a few minutes: 24 h + 1 M records)
 make bench      # measured throughput report
 make sbom       # regenerate sbom.cdx.json
+make offline-bench   # offline import/view/export at 10^3, 10^5, 10^7 rows
+make viewer-build    # rebuild tools/offline_review/viewer.html (npm ci --prefix tools/offline_review)
 make clean
 ```
 

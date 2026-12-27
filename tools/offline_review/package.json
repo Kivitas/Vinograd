@@ -9,6 +9,7 @@
     "test": "node ../build_viewer.mjs --test && node --test ../../build/viewer-unit.mjs"
   },
   "devDependencies": {
+    "axe-core": "4.14.1",
     "esbuild": "0.25.0"
   }
 }

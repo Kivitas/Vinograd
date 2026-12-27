@@ -37,6 +37,12 @@ def skipped(path):
     s = str(path)
     return "build/" in s or "node_modules" in s or path.parts[0] in (".claude", ".git")
 local = {q.stem for q in pathlib.Path(".").rglob("*.py") if not skipped(q)}
+# Optional extras declared in pyproject.toml (for example mcap, pyarrow) may be
+# imported by the tests that cover them; packaging marks them as optional.
+import tomllib
+extras = tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"].get("optional-dependencies", {})
+optional_roots = {dep.split(">=")[0].split("==")[0].split("[")[0].strip() for deps in extras.values() for dep in deps}
+local |= optional_roots
 
 def optional_imports(tree):
     """Imports inside `try:` blocks whose handlers catch ImportError are optional extras."""

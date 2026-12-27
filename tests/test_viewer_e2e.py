@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import vinograd_offline as review  # noqa: E402
 
 HELPER = ROOT / "tools" / "offline_review" / "cdp_smoke.mjs"
+AXE = ROOT / "tools" / "offline_review" / "node_modules" / "axe-core" / "axe.min.js"
 NODE = shutil.which("node") or "node"
 
 
@@ -114,10 +115,12 @@ class ViewerE2ETest(unittest.TestCase):
     def tearDownClass(cls):
         cls.directory.cleanup()
 
-    def run_page(self, page: Path | str, expression: str) -> dict:
+    def run_page(self, page: Path | str, expression: str, extra_env: dict[str, str] | None = None) -> dict:
+        env = dict(os.environ)
+        env.update(extra_env or {})
         result = subprocess.run(
             [NODE, str(HELPER), CHROME, str(page), expression],
-            capture_output=True, text=True, timeout=90, check=False,
+            capture_output=True, text=True, timeout=120, check=False, env=env,
         )
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
         lines = [line for line in result.stdout.splitlines() if line.strip()]
@@ -166,6 +169,28 @@ class ViewerE2ETest(unittest.TestCase):
         self.assertEqual(page["scripts"], 2)
         self.assertEqual(page["violations"], [])
         self.assertEqual(page["alerts"], 0)
+
+    @unittest.skipUnless(AXE.exists(), "axe-core not installed (npm ci --prefix tools/offline_review)")
+    def test_axe_has_no_wcag_violations(self):
+        expression = """(async () => {
+          if (typeof axe === "undefined") return JSON.stringify({ error: "axe not loaded" });
+          const result = await axe.run(document, {
+            runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+          });
+          return JSON.stringify({
+            violations: result.violations.map(v => ({
+              id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help,
+              targets: v.nodes.slice(0, 3).map(n => n.target.join(" ")),
+            })),
+            passes: result.passes.length,
+            tested: document.querySelectorAll("*").length,
+          });
+        })()"""
+        for page in (self.demo, self.reduced):
+            report = self.run_page(page, expression, {"VINOGRAD_AXE": str(AXE)})
+            self.assertNotIn("error", report, report)
+            self.assertGreater(report["passes"], 5, report)
+            self.assertEqual(report["violations"], [], f"{page}: {report['violations']}")
 
     def test_keyboard_search_layouts_and_links(self):
         page = self.run_page(self.demo, """(async () => {

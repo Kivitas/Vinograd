@@ -44,8 +44,10 @@ cannot inspect their contents. The accessibility contract is therefore:
 - No screen-reader walkthrough has been recorded in this repository. The
   automated checks cover structure (names, captions, scope, described-by,
   focusability, no CSP violations) but not the reading experience.
-- Automated accessibility scanning (axe-core) is not wired into the test suite;
-  see `docs/offline/bundle-format.md` for the browser test harness.
+- Automated scanning with axe-core (WCAG 2.0/2.1/2.2 A and AA tags) runs in
+  `tests/test_viewer_e2e.py::ViewerE2ETest::test_axe_has_no_wcag_violations`
+  over the demo and reduced pages; canvas pixels are outside its scope and a
+  clean scan does not replace the manual checklist below.
 
 ## Manual audit checklist
 

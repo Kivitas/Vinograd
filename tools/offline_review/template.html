@@ -201,7 +201,7 @@ kbd { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-
       </section>
       <section class="panel" aria-labelledby="sample-heading">
         <h2 id="sample-heading">Nearest telemetry sample</h2>
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Raw sample table">
           <table>
             <caption id="table-time"></caption>
             <thead><tr><th scope="col">Channel</th><th scope="col">Recorded field</th><th scope="col">Original value</th></tr></thead>
@@ -238,7 +238,7 @@ kbd { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-
       <section class="panel" aria-labelledby="events-heading">
         <h2 id="events-heading">Recorded events</h2>
         <p id="no-events" class="muted subsection" hidden>No recorded events are available for this run.</p>
-        <div id="event-list" class="table-scroll">
+        <div id="event-list" class="table-scroll" tabindex="0" role="region" aria-label="Recorded events table">
           <table>
             <caption id="event-caption"></caption>
             <thead><tr><th scope="col">Elapsed</th><th scope="col">Event</th></tr></thead>
@@ -250,7 +250,7 @@ kbd { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-
       <section class="panel" aria-labelledby="status-heading">
         <h2 id="status-heading">Synthetic status messages</h2>
         <p id="latest-status" class="muted"></p>
-        <div id="status-list" class="table-scroll" hidden>
+        <div id="status-list" class="table-scroll" tabindex="0" role="region" aria-label="Synthetic status messages table" hidden>
           <table>
             <caption id="status-caption"></caption>
             <thead><tr><th scope="col">Elapsed</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Note</th></tr></thead>

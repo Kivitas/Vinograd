@@ -128,6 +128,25 @@ export the whole recording and reject `--start`, `--end`, `--speed-unit` and
 
 The report export is unchanged and remains the default (`--format report`).
 
+## Performance benchmark
+
+`tools/vinograd_offline_benchmark.py` generates synthetic presentation-only
+telemetry at 10^3, 10^5 and 10^7 rows and records, per size: import (parse)
+time, peak RSS (`resource`), traced Python heap peak for the parse
+(`tracemalloc`), view time and page size (`html_bytes`), report export time,
+and browser time to first plot when `--browser` names a Chromium binary
+(Playwright). `--sizes 1000,100000` limits the run.
+
+`--baseline earlier.json` compares elapsed times at the 10^5-row size only
+and exits 1 when a stage is more than 20% slower (`--threshold`). Smaller
+sizes are too noisy and the 10^7 case is informational. The `offline.yml`
+nightly job runs all three sizes, uploads `offline-benchmark.json` as an
+artifact, and passes `benchmarks/offline-baseline.json` when that file exists.
+```
+```sh
+python3 tools/vinograd_offline_benchmark.py --sizes 1000,100000 --output build/offline-benchmark.json
+```
+
 ## Schemas
 
 The JSON files of a bundle are described by JSON Schema (draft 2020-12) files in

@@ -2,7 +2,7 @@
 // viewer in environments where Playwright cannot open a page.
 // Usage: node cdp_smoke.mjs <chrome-binary> <page-file> [script]
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -56,6 +56,9 @@ await call("Page.addScriptToEvaluateOnNewDocument", {
     document.addEventListener("securitypolicyviolation",
       event => window.__violations.push(event.violatedDirective + " " + event.blockedURI));`,
 });
+if (process.env.VINOGRAD_AXE) {
+  await call("Page.addScriptToEvaluateOnNewDocument", { source: readFileSync(process.env.VINOGRAD_AXE, "utf8") });
+}
 const pageUrl = pageFile.startsWith("file://") ? pageFile : "file://" + pageFile;
 await call("Page.navigate", { url: pageUrl });
 await new Promise(resolve => setTimeout(resolve, 2500));
@@ -81,7 +84,7 @@ const expression = process.argv[4] || `(() => {
 })()`;
 const result = await Promise.race([
   call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }),
-  new Promise(resolve => setTimeout(() => resolve({ timeout: true }), 10000)),
+  new Promise(resolve => setTimeout(() => resolve({ timeout: true }), 30000)),
 ]);
 console.log(result.result?.value ?? JSON.stringify(result));
 if (result.exceptionDetails) console.error(JSON.stringify(result.exceptionDetails));

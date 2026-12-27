@@ -7,6 +7,7 @@
 #   lint        runs `make lint` once that target exists
 #   acceptance  after build: nightly, manual and v* tags only
 #   bench       after build: nightly and manual only; recorded, not gated
+#   harden      cargo-deny policy and C/C++ static analysis (cppcheck, clang-tidy)
 #
 # Actions are pinned to commit SHAs; the trailing comment names the tag.
 name: ci
@@ -99,6 +100,9 @@ jobs:
       - name: Unit, self, hardware & integration tests
         run: make test && make hardware-check
 
+      - name: Opt-in hardware build and backend tests
+        run: make hardware-test
+
       - name: Dependency and secret audit
         run: make audit-deps
 
@@ -181,6 +185,30 @@ jobs:
           go install honnef.co/go/tools/cmd/staticcheck@latest || echo "staticcheck install failed; go-lint will skip it"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           PATH="$(go env GOPATH)/bin:$PATH" make go-lint
+
+  harden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      - name: Rust dependency policy (cargo-deny)
+        run: |
+          cargo install cargo-deny --locked
+          cd firmware-core/rust-guard && cargo deny check
+
+      - name: C/C++ static analysis (cppcheck, clang-tidy)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cppcheck clang-tidy
+          cppcheck --quiet --error-exitcode=1 --std=c11 --enable=warning,performance,portability \
+            --suppress=missingIncludeSystem -Ifirmware-core/c-hal/include firmware-core/c-hal/src/*.c
+          clang-tidy firmware-core/c-hal/src/actuators.c firmware-core/c-hal/src/actuator_backend.c \
+            -- -std=c11 -Ifirmware-core/c-hal/include
 
   acceptance:
     needs: build

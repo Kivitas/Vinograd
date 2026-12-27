@@ -3,6 +3,9 @@ name: Offline review
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -119,3 +122,34 @@ jobs:
         run: python -m pytest tests/test_offline_extras.py tests/test_offline_v2.py -q
       - name: Validate the example bundle
         run: python tools/validate_bundle.py examples/offline
+
+  bench:
+    # Nightly/manual only: three synthetic sizes (10^3, 10^5, 10^7), recorded as
+    # an artifact. The 10^5-row regression gate runs when a baseline file exists.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install browser timing support
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+      - name: Offline benchmark (10^3, 10^5, 10^7 rows)
+        run: |
+          chrome="$(python -c "from playwright.sync_api import sync_playwright
+          p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()")"
+          args=(--output build/offline-benchmark.json --browser "$chrome")
+          if [ -f benchmarks/offline-baseline.json ]; then
+            args+=(--baseline benchmarks/offline-baseline.json)
+          fi
+          python3 tools/vinograd_offline_benchmark.py "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: offline-benchmark
+          path: build/offline-benchmark.json
+          if-no-files-found: error
