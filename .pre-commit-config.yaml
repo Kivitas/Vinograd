@@ -1,0 +1,30 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.0
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt --check
+        language: system
+        entry: cargo fmt --manifest-path firmware-core/rust-guard/Cargo.toml --check
+        files: \.rs$
+        pass_filenames: false
+
+      - id: gofmt
+        name: gofmt -l
+        language: system
+        entry: bash -c 'out=$(gofmt -l host-services/go-orchestrator); if [ -n "$out" ]; then echo "$out"; exit 1; fi'
+        files: \.go$
+        pass_filenames: false
+
+      - id: schema-check
+        name: make schema-check
+        language: system
+        entry: make schema-check
+        files: ^schemas/.*\.fields\.json$
+        pass_filenames: false
