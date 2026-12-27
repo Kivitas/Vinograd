@@ -111,11 +111,11 @@ Outputs are written to `build/vinograd/`:
 | Language | Role | Verified by |
 |---|---|---|
 | **C** | Sensor HAL, ISA atmosphere, actuator slew/interlocks, panel debounce, serial/Linux backends | `test_sensors`, `test_backend`, `test_linux_backend` |
-| **C++** | Digital twin, 3-DOF+3-axis flight plant, guidance, `TSR1` binary replay, CLI | `sim-engine selftest` (54 checks), integration, acceptance |
-| **Rust** | Strict telemetry & actuator validators, AES-256-CTR + HMAC sealing, audit hash chain | `cargo test` (13), `rust-guard selftest` |
-| **Python** | CLI console, 4-button panel UI, OSM fetch/PBF/SQLite, scenario generator, analytics, PDF reports | 51 `unittest` tests, integration |
+| **C++** | Digital twin, 3-DOF+3-axis flight plant, guidance, `TSR1` binary replay, CLI | `sim-engine selftest` ([count](docs/generated/facts.md)), integration, acceptance |
+| **Rust** | Strict telemetry & actuator validators, AES-256-CTR + HMAC sealing, audit hash chain | `cargo test` ([count](docs/generated/facts.md)), `rust-guard selftest` |
+| **Python** | CLI console, 4-button panel UI, OSM fetch/PBF/SQLite, scenario generator, analytics, PDF reports | `unittest` tests ([count](docs/generated/facts.md)), integration |
 | **Go** | Process supervisor, telemetry aggregator, signed `go-link` device client | `go-orchestrator selfcheck`, `go-link` |
-| **Java** | Independent telemetry report, RBAC, audit, flight-authority checks | `java-selftest` (16 checks) |
+| **Java** | Independent telemetry report, RBAC, audit, flight-authority checks | `java-selftest` ([count](docs/generated/facts.md)) |
 | **TypeScript** | Cross-language codegen, telemetry & actuator validators, CI gate | `schema-check`, integration |
 | **SQL** | SQLite grid map index (`osm_features`) and mission storage (`vinograd.sqlite`) | `PRAGMA integrity_check` |
 

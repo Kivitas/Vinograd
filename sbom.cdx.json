@@ -1,76 +1,417 @@
 {
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
-  "specVersion": "1.5",
+  "specVersion": "1.6",
+  "version": 1,
   "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "generate_sbom.py",
+          "version": "3.1.0"
+        }
+      ]
+    },
     "component": {
       "type": "application",
-      "name": "tinsel-alpha-simulated-telemetry-platform",
-      "version": "0.1.0"
+      "bom-ref": "vinograd",
+      "name": "vinograd",
+      "version": "3.1.0",
+      "description": "Covers Rust, Go, JavaScript and Python dependencies. C and C++ sources are listed by file with a SHA-256."
     }
   },
   "components": [
     {
       "type": "library",
-      "bom-ref": "npm:@types/node@20.14.0",
+      "bom-ref": "pkg:npm/%40types/node@20.14.0",
       "name": "@types/node",
       "version": "20.14.0",
-      "purl": "pkg:npm/@types/node@20.14.0"
+      "purl": "pkg:npm/%40types/node@20.14.0",
+      "scope": "excluded",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e5c1c1c45189c7a2f8b39e81b9ba787e096b1299b2272a6ca88e9183331f0475942501960008bc7167207ad11b6571d85e8f42d856b810476cfee4b24b873198"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
     },
     {
       "type": "library",
-      "bom-ref": "npm:typescript@5.5.4",
+      "bom-ref": "pkg:npm/typescript@5.5.4",
       "name": "typescript",
       "version": "5.5.4",
-      "purl": "pkg:npm/typescript@5.5.4"
+      "purl": "pkg:npm/typescript@5.5.4",
+      "scope": "excluded",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "32dab6f6c28300460feda963460b4f3a94ef39f6f0456952e9d3d1cf08dd13e0b44786eb5ff194ca11d279c6c73052cd04b70920fb7d9e5f721b94d9d70787f9"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
     },
     {
       "type": "library",
-      "bom-ref": "npm:undici-types@5.26.5",
+      "bom-ref": "pkg:npm/undici-types@5.26.5",
       "name": "undici-types",
       "version": "5.26.5",
-      "purl": "pkg:npm/undici-types@5.26.5"
+      "purl": "pkg:npm/undici-types@5.26.5",
+      "scope": "excluded",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "26508c3be7a174420aaa517193a21f568014566833edc53bcc3fe1f57674ab37a8b121e650954ecd242fbd84985979055c2f887cb29221f7e1bf4b1566ea7aa4"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
     },
     {
       "type": "application",
       "bom-ref": "local:rust-guard",
       "name": "rust-guard",
       "version": "0.1.0",
-      "description": "Rust std-only crate; zero external dependencies (see Cargo.toml)"
+      "description": "Rust std-only crate"
     },
     {
       "type": "application",
       "bom-ref": "local:c-hal",
       "name": "c-hal (simulated sensors)",
-      "version": "0.1.0",
+      "version": "3.1.0",
       "description": "C11, libc/libm only"
     },
     {
       "type": "application",
       "bom-ref": "local:sim-engine",
       "name": "sim-engine (C++ twin)",
-      "version": "0.1.0",
+      "version": "3.1.0",
       "description": "C++17 stdlib/libm only"
     },
     {
       "type": "application",
       "bom-ref": "local:go-orchestrator",
       "name": "go-orchestrator",
-      "version": "1.22+",
+      "version": "3.1.0",
       "description": "Go standard library only"
     },
     {
       "type": "application",
       "bom-ref": "local:java-supervisory",
       "name": "java TelemetryMonitor",
-      "version": "17",
+      "version": "3.1.0",
       "description": "JDK standard library only"
     },
     {
       "type": "application",
       "bom-ref": "local:python-tools",
       "name": "python scenario/ai/recorder tools",
-      "version": "3.10+",
-      "description": "Python standard library only (sqlite3, csv, json, statistics)"
+      "version": "3.1.0",
+      "description": "Python >=3.11; standard library only at run time"
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/include/actuator_backend.h",
+      "name": "firmware-core/c-hal/include/actuator_backend.h",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5f71ed9061823fb1a6e6a0119d333459b484a5f11dede3a20c17340660ef9c1b"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/include/actuator_fields.h",
+      "name": "firmware-core/c-hal/include/actuator_fields.h",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6631035a22e225f433914b675e4db4d4169be092dc33b273913e05dc6ca5447e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/include/actuators.h",
+      "name": "firmware-core/c-hal/include/actuators.h",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "081d2c41ca90bf21798f0f17bc5a831d927934f299f7be5de90dfc53f91e6000"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/include/buttons.h",
+      "name": "firmware-core/c-hal/include/buttons.h",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1d1713c0d6ef8bd4e7762aa4061fe946d05173262e0b334656dc8243ea161b6f"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/include/hal.h",
+      "name": "firmware-core/c-hal/include/hal.h",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c9fb1140a04b535cb6c7bf4534a2c7d777cd61286994144ad419fe680c021d8b"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/include/telemetry_fields.h",
+      "name": "firmware-core/c-hal/include/telemetry_fields.h",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f3c09ff0123f22541b258354033d420bc4642c1a014eaa096b089a27868e513e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/src/actuator_backend.c",
+      "name": "firmware-core/c-hal/src/actuator_backend.c",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "12bdc0b14d82cf8a4024a156d2ed702d64ce1d40766c975ea91e5336233e629c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/src/actuators.c",
+      "name": "firmware-core/c-hal/src/actuators.c",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1744d93d4d3f57b808f076f4fdf42961375f9eb6e0f1480246fb6e586f66a5d2"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/src/buttons.c",
+      "name": "firmware-core/c-hal/src/buttons.c",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "82e620ae932a36d87410b085d51bfe7503b3aa5a0a8ff4556dcb375fed9025f6"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/src/health.c",
+      "name": "firmware-core/c-hal/src/health.c",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "69dce25a9dbd70c73ce965fa0881eab1bc712f050fbeff62a1b597dc9fe25e21"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/src/sensors.c",
+      "name": "firmware-core/c-hal/src/sensors.c",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "02cd25b4d6ec9c5fe3b07761df15d196c5078b534dce40e6de003f59052f70c6"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/tests/panel_sim.c",
+      "name": "firmware-core/c-hal/tests/panel_sim.c",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6fd84dedc0b100b05e471b6f815c6575032b0b2c3120bd63f3511c9845609909"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/tests/test_backend.c",
+      "name": "firmware-core/c-hal/tests/test_backend.c",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7ee95dd4234617ddb525b2c336f12109f05ff24d8ab3ac3f2d6acde95b0642e9"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/tests/test_linux_backend.c",
+      "name": "firmware-core/c-hal/tests/test_linux_backend.c",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e1bcac320b3aef33063aec6bff24f5fb13fdd2b57c8245fb284685d19d2b8484"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware-core/c-hal/tests/test_sensors.c",
+      "name": "firmware-core/c-hal/tests/test_sensors.c",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ae60c546eae8eff11e5ef083ac6c4d8b068b0bcea79d0e39e3469de5a2bddb21"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware/arduino/vinograd_node/vinograd_node.ino",
+      "name": "firmware/arduino/vinograd_node/vinograd_node.ino",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4a8f6e7f5cc31c9266f0cd29d79f22b7a9c5e95049d1a53ecb2b338a21a01b71"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:firmware/esp32/vinograd_node/vinograd_node.ino",
+      "name": "firmware/esp32/vinograd_node/vinograd_node.ino",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "55d75565c77f08c2d6251e08a527eb16e148f33af04793d6c8165bd4f94a2c66"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:simulation/cpp-engine/include/guidance.hpp",
+      "name": "simulation/cpp-engine/include/guidance.hpp",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c2834c20259f1ab510e03c3ca5a25337156d2ae43921e13ca2700cec691bf491"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:simulation/cpp-engine/include/sim_engine.hpp",
+      "name": "simulation/cpp-engine/include/sim_engine.hpp",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e2727a24343ef4fe5a861a8c90863577ebfbd246b1821364ad5440c684705336"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:simulation/cpp-engine/src/engine.cpp",
+      "name": "simulation/cpp-engine/src/engine.cpp",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ca0d653181656d25507512e6d348abbaf4c2429f1018f990569b10262d37ef0e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:simulation/cpp-engine/src/format.cpp",
+      "name": "simulation/cpp-engine/src/format.cpp",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2acf0dece8b5e51eb555586390b8d85c5ab1d6585688232cfdfa4ab1a63e6362"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:simulation/cpp-engine/src/guidance.cpp",
+      "name": "simulation/cpp-engine/src/guidance.cpp",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "23e51b0896ea5038622560dbc9e0cc5ddb7d437e8f1ef02b22c8715e2d0ae501"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:simulation/cpp-engine/src/main.cpp",
+      "name": "simulation/cpp-engine/src/main.cpp",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "91f10dc96e8fb44249b5c284129f3682058bb04b166e80ee4966e6f34ac4f455"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:simulation/cpp-engine/src/recorder.cpp",
+      "name": "simulation/cpp-engine/src/recorder.cpp",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4a1b8df810eeb8282a258c735d12113d389fe775a606df29fa9519d5054816c9"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:simulation/cpp-engine/src/scenario.cpp",
+      "name": "simulation/cpp-engine/src/scenario.cpp",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a5ac8092e7affc0348d47ad6447dda873d4b8f8ba4a52d8f0dc29b67bd248612"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:simulation/cpp-engine/src/selftest.cpp",
+      "name": "simulation/cpp-engine/src/selftest.cpp",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d581fad7935e81134872f05a804a683479ace854c090b6d943479b8392a91157"
+        }
+      ]
     }
   ]
 }
