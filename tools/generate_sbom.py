@@ -3,7 +3,8 @@
 
 Covers Rust, Go, JavaScript and Python dependencies (npm lockfile,
 Cargo.lock, go.mod, pyproject.toml). C and C++ have no lockfile, so their
-sources are listed file by file with a SHA-256. Output: sbom.cdx.json.
+sources are listed file by file with a SHA-256. Docker base images are read
+from the Dockerfile's digest-pinned FROM lines. Output: sbom.cdx.json.
 """
 from __future__ import annotations
 
@@ -20,7 +21,8 @@ NPM_LOCK = ROOT / "host-services" / "typescript-tooling" / "package-lock.json"
 C_DIRS = ("firmware", "firmware-core", "simulation")
 C_SUFFIXES = {".c", ".h", ".cpp", ".hpp", ".ino"}
 COVERAGE = ("Covers Rust, Go, JavaScript and Python dependencies. "
-            "C and C++ sources are listed by file with a SHA-256.")
+            "C and C++ sources are listed by file with a SHA-256. "
+            "Docker base images are listed by digest.")
 
 
 def library(ecosystem: str, name: str, version: str) -> dict:
@@ -67,6 +69,27 @@ def python_components(pyproject: dict) -> list[dict]:
     return out
 
 
+def container_components() -> list[dict]:
+    """External base images named by the Dockerfile; each must be pinned by digest."""
+    text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    stages: set[str] = set()
+    images: dict[str, dict] = {}
+    for image, stage in re.findall(
+            r"^FROM[ \t]+(?:--\S+[ \t]+)*(\S+)(?:[ \t]+AS[ \t]+(\S+))?", text, re.M | re.I):
+        if image != "scratch" and image.lower() not in stages:
+            pinned = re.fullmatch(r"(.+?)(?::([^:/@]+))?@sha256:([0-9a-f]{64})", image)
+            if not pinned:
+                raise SystemExit(f"Dockerfile: base image is not pinned by sha256 digest: {image}")
+            name, tag, digest = pinned.groups()
+            purl = f"pkg:docker/{name}@sha256%3A{digest}" + (f"?tag={tag}" if tag else "")
+            images[purl] = {"type": "container", "bom-ref": purl, "name": name,
+                            "version": tag or f"sha256:{digest}", "purl": purl,
+                            "hashes": [{"alg": "SHA-256", "content": digest}]}
+        if stage:
+            stages.add(stage.lower())
+    return [images[purl] for purl in sorted(images)]
+
+
 def local_components(version: str, pyproject: dict) -> list[dict]:
     with (ROOT / "firmware-core" / "rust-guard" / "Cargo.toml").open("rb") as fh:
         crate_version = tomllib.load(fh)["package"]["version"]
@@ -102,7 +125,7 @@ def main() -> int:
         pyproject = tomllib.load(fh)
     components = (npm_components() + cargo_components() + go_components()
                   + python_components(pyproject) + local_components(version, pyproject)
-                  + c_file_components())
+                  + c_file_components() + container_components())
     sbom = {
         "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
         "bomFormat": "CycloneDX",

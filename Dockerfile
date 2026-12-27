@@ -1,16 +1,18 @@
 # Reproducible toolchain plus an image that runs the offline review demo.
 #
 # Stages:
-#   build    toolchains matching .github/workflows/ci.yml, then `make && make test`.
-#            .devcontainer/devcontainer.json uses this stage.
-#   runtime  (default) only the offline review package; no compilers, no sources.
+#   toolchain  compilers, runtimes and Python dev tools matching
+#              .github/workflows/ci.yml; no sources, no tests.
+#              .devcontainer/devcontainer.json uses this stage.
+#   build      toolchain plus the sources, then `make && make test`.
+#   runtime    (default) only the offline review package; no compilers, no sources.
 #
 # The image needs no device access: run it without --device, --privileged or
 # host /dev and /sys mounts.
 #
 # Base pinned by the multi-arch index digest of ubuntu:24.04. Refresh with
 #   docker buildx imagetools inspect ubuntu:24.04
-FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS build
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS toolchain
 
 ARG GO_VERSION=1.22.12
 ARG GO_SHA256_AMD64=4fa4f869b0f7fc6bb1eb2660e74657fbf04cdd290b5aef905585c86051b34d43
@@ -23,10 +25,16 @@ ARG RUSTUP_SHA256_AMD64=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a
 ARG RUSTUP_SHA256_ARM64=62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125
 # The stable release at the time of pinning.
 ARG RUST_VERSION=1.101.0
+# Python dev tools; keep in step with the "Python tools" steps in ci.yml.
+ARG PYTEST_VERSION=9.1.1
+ARG PYTEST_COV_VERSION=7.1.0
+ARG HYPOTHESIS_VERSION=6.179.0
+ARG RUFF_VERSION=0.16.9
+ARG MYPY_VERSION=2.3.1
 
 ENV LANG=C.UTF-8 \
     RUSTUP_HOME=/opt/rust/rustup \
-    PATH=/opt/rust/cargo/bin:/usr/local/go/bin:$PATH
+    PATH=/opt/pytools/bin:/opt/rust/cargo/bin:/usr/local/go/bin:$PATH
 
 # hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -64,6 +72,15 @@ RUN set -eu; \
         --default-toolchain "$RUST_VERSION" --component clippy,rustfmt; \
     rm -f go.tar.gz node.tar.xz rustup-init
 
+# A venv first on PATH, so `python3` in make targets resolves to it (as in CI).
+RUN python3 -m venv /opt/pytools \
+    && /opt/pytools/bin/pip install --no-cache-dir \
+        "pytest==$PYTEST_VERSION" \
+        "pytest-cov==$PYTEST_COV_VERSION" \
+        "hypothesis==$HYPOTHESIS_VERSION" \
+        "ruff==$RUFF_VERSION" \
+        "mypy==$MYPY_VERSION"
+
 RUN useradd --create-home --uid 10001 --shell /bin/bash vinograd \
     && install -d -o vinograd -g vinograd /opt/vinograd
 USER 10001:10001
@@ -71,6 +88,8 @@ USER 10001:10001
 ENV CARGO_HOME=/home/vinograd/.cargo HOME=/home/vinograd
 
 WORKDIR /opt/vinograd
+
+FROM toolchain AS build
 COPY --chown=vinograd:vinograd . .
 
 # Build and verify, then stage the offline review package (the same file set
