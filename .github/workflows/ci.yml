@@ -106,6 +106,9 @@ jobs:
       - name: Go fuzz (aggregate parser)
         run: cd host-services/go-orchestrator && go test -run=^$ -fuzz=FuzzAggregate -fuzztime=30s .
 
+      - name: Java JUnit 5 suite
+        run: make java-test
+
       - name: Dependency and secret audit
         run: make audit-deps
 

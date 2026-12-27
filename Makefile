@@ -40,7 +40,7 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check hardware-build hardware-test offline-demo offline-test offline-bench viewer-build viewer-test linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint bundle-schemas help doctor
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check hardware-build hardware-test offline-demo offline-test offline-bench viewer-build viewer-test linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint bundle-schemas help doctor java-test
 all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
@@ -258,3 +258,14 @@ help:
 doctor:
 	python3 tools/doctor.py
 
+
+JUNIT_JAR ?= build/junit-platform-console-standalone.jar
+JUNIT_URL ?= https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/1.11.4/junit-platform-console-standalone-1.11.4.jar
+
+$(JUNIT_JAR):
+	@mkdir -p build
+	curl -fsSL "$(JUNIT_URL)" -o "$@"
+
+java-test: $(JUNIT_JAR)
+	cd host-services/java-supervisory && javac -cp "$(CURDIR)/$(JUNIT_JAR)" -Xlint:all -Werror *.java
+	cd host-services/java-supervisory && java -jar "$(CURDIR)/$(JUNIT_JAR)" --class-path . --select-class JUnitSelfTest
