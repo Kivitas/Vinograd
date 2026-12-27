@@ -32,7 +32,7 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench lint py-test facts facts-check vectors sanitize rust-lint go-lint
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint
 all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/test_linux_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
@@ -155,6 +155,9 @@ offline-test:
 
 offline-bench:
 	python3 tools/vinograd_offline_benchmark.py --output build/offline-benchmark.json
+
+linkcheck:
+	python3 tools/check_links.py
 
 vectors: all
 	bash tests/run_vectors.sh
