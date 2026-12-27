@@ -331,9 +331,36 @@ class TestLogic(unittest.TestCase):
             os.close(master)
             os.close(slave)
 
+    @staticmethod
+    def _read_pty_until(fd, done, timeout=5.0):
+        """Accumulate PTY output until done(text) is true or the deadline passes.
+
+        A single os.read can return only the tty echo of what the test wrote,
+        so keep reading and return everything collected so far.
+        """
+        import select
+        deadline = time.monotonic() + timeout
+        buf = b""
+        while True:
+            text = buf.decode("ascii", "replace")
+            if done(text):
+                return text
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return text
+            ready, _, _ = select.select([fd], [], [], remaining)
+            if not ready:
+                continue
+            try:
+                chunk = os.read(fd, 1024)
+            except OSError:
+                return text
+            if not chunk:
+                return text
+            buf += chunk
+
     def test_monitor_peripherals_over_pty(self):
         import pty
-        import select
         payload = json.dumps({
             "node": "vinograd-esp32",
             "radar_m": 120.0,
@@ -363,9 +390,12 @@ class TestLogic(unittest.TestCase):
                         self.assertEqual(len(fr), rows)
                         for line in fr:
                             self.assertEqual(len(line), cols)
-                    ready, _, _ = select.select([master], [], [], 1.0)
-                    self.assertTrue(ready, "no safe frame heartbeat received on PTY")
-                    tx = os.read(master, 1024).decode("ascii", "replace")
+                    tx = self._read_pty_until(
+                        master,
+                        lambda t: any(line.startswith("VG1,4294967295,0,1,0,0,0,0,1000,")
+                                      for line in t.split("\n")[:-1]),
+                    )
+                    self.assertTrue(tx, "no safe frame heartbeat received on PTY")
                     self.assertTrue(
                         any(line.startswith("VG1,4294967295,0,1,0,0,0,0,1000,")
                             for line in tx.splitlines()),
