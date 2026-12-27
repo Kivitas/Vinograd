@@ -192,6 +192,30 @@ class OfflineReviewTest(unittest.TestCase):
             code = review.main(args)
         return code, standard_out.getvalue(), standard_error.getvalue()
 
+    def test_streamed_digest_matches_canonical_json(self):
+        recording = review.load_bundle(self.recording)
+        values = {"z": [], "a": {}, "text": ["\u00e9", "\"", None, True, -0.0, 1e300], "nested": [[[1, 2, 3]], []]}
+        for batch in (1, 2, 3, review.DIGEST_BATCH):
+            for data in (recording, values):
+                with self.subTest(batch=batch, keys=sorted(data)), patch.object(review, "DIGEST_BATCH", batch):
+                    payload, digest = review.content_digest(data)
+                    self.assertEqual("".join(review.canonical_chunks(data)), payload)
+                    self.assertEqual(review.content_sha256(data), digest)
+        with self.assertRaises(ValueError):
+            review.content_sha256({"samples": [float("nan")]})
+
+    def test_summary_extremes_report_the_first_occurrence(self):
+        data = {"times": [0.0, 1.0, 2.0, 3.0, 4.0], "channels": [
+            {"key": "mach", "label": "Mach", "unit": "1", "samples": [None, 2.0, 1.0, 1.0, 2.0]},
+            {"key": "roll_deg", "label": "Roll", "unit": "deg", "samples": [None] * 5},
+        ]}
+        _, _, count, (mach, roll) = review.summarize(data, 2.0, None, "m/s")
+        self.assertEqual(count, 3)
+        self.assertEqual((mach["min"], mach["min_time_s"]), (1.0, 2.0))
+        self.assertEqual((mach["max"], mach["max_time_s"]), (2.0, 4.0))
+        self.assertEqual((mach["valid"], mach["missing"]), (3, 0))
+        self.assertEqual((roll["valid"], roll["missing"], roll["min"], roll["mean"]), (0, 3, None, None))
+
     def test_shared_timeline_and_legacy_fallback(self):
         data = review.load_bundle(self.recording)
         self.assertEqual(data["times"], [0, 1, 3, 4])

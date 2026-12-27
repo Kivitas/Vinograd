@@ -1,8 +1,8 @@
 {
   "export_peak_rss": {
     "rows": 1000000,
-    "max_bytes": 1330753536,
-    "measured_bytes": 887169024,
+    "max_bytes": 980852736,
+    "measured_bytes": 653901824,
     "headroom": 0.5,
     "measured_with": "highest of 3 runs of tools/offline_bench_ab.py --ceiling-only, seed 20260101, all ten channels",
     "machine": {

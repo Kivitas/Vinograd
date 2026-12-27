@@ -605,23 +605,26 @@ def summarize(
     first, stop = bisect_left(times, start), bisect_right(times, end)
     metrics = []
     for channel in data["channels"]:
-        values = channel["samples"]
-        indices = [index for index in range(first, stop) if values[index] is not None]
+        # Index 0 of the window is record ``first``; index() finds the earliest extreme.
+        window = channel["samples"][first:stop]
+        present = [value for value in window if value is not None]
         unit = speed_unit if channel["key"] == "vertical_speed_mps" else channel["unit"]
         scale = UNIT_FACTORS[unit] if channel["key"] == "vertical_speed_mps" else 1
-        minimum = min(indices, key=values.__getitem__) if indices else None
-        maximum = max(indices, key=values.__getitem__) if indices else None
+        low = min(present) if present else None
+        high = max(present) if present else None
+        low_time = times[first + window.index(low)] if present else None
+        high_time = times[first + window.index(high)] if present else None
         metrics.append({
             "metric": channel["label"],
             "unit": unit,
-            "valid": len(indices),
-            "missing": stop - first - len(indices),
-            "min": values[minimum] * scale if minimum is not None else None,
-            "min_time_s": times[minimum] if minimum is not None else None,
-            "max": values[maximum] * scale if maximum is not None else None,
-            "max_time_s": times[maximum] if maximum is not None else None,
+            "valid": len(present),
+            "missing": len(window) - len(present),
+            "min": low * scale if low is not None else None,
+            "min_time_s": low_time,
+            "max": high * scale if high is not None else None,
+            "max_time_s": high_time,
             # A list, not a generator, lets fmean use len() instead of counting: same value, faster.
-            "mean": statistics.fmean([values[index] for index in indices]) * scale if indices else None,
+            "mean": statistics.fmean(present) * scale if present else None,
         })
     return start, end, stop - first, metrics
 
@@ -639,9 +642,56 @@ def md(value: object) -> str:
     return "".join(f"\\{char}" if char in "\\`*_{}[]<>()#+!|&~" else char for char in text)
 
 
+# Longest run of array items encoded into one string while hashing.
+DIGEST_BATCH = 4096
+
+
+def canonical_json(value: object) -> str:
+    return json.dumps(value, allow_nan=False, sort_keys=True, separators=(",", ":"))
+
+
+def canonical_chunks(value: object) -> Iterator[str]:
+    """Yield canonical_json(value) in pieces, so a long recording is never one string.
+
+    Objects must have string keys, as everything load_bundle returns does. Long arrays are
+    cut into slices for the C encoder; JSONEncoder.iterencode would bound memory too, but
+    it encodes in pure Python and is several times slower.
+    """
+    if isinstance(value, dict):
+        yield "{"
+        for position, key in enumerate(sorted(value)):
+            yield f"{',' if position else ''}{canonical_json(key)}:"
+            yield from canonical_chunks(value[key])
+        yield "}"
+    elif isinstance(value, list):
+        yield "["
+        if len(value) > DIGEST_BATCH:
+            for start in range(0, len(value), DIGEST_BATCH):
+                if start:
+                    yield ","
+                yield canonical_json(value[start:start + DIGEST_BATCH])[1:-1]
+        else:
+            # A short array can still hold long ones (channels, track segments).
+            for position, item in enumerate(value):
+                if position:
+                    yield ","
+                yield from canonical_chunks(item)
+        yield "]"
+    else:
+        yield canonical_json(value)
+
+
+def content_sha256(data: dict[str, Any]) -> str:
+    """SHA-256 of the canonical JSON of an imported recording, without building that JSON."""
+    digest = hashlib.sha256()
+    for chunk in canonical_chunks(data):
+        digest.update(chunk.encode("utf-8"))
+    return digest.hexdigest()
+
+
 def content_digest(data: dict[str, Any]) -> tuple[str, str]:
     """Return the canonical JSON of an imported recording and its SHA-256."""
-    payload = json.dumps(data, allow_nan=False, sort_keys=True, separators=(",", ":"))
+    payload = canonical_json(data)
     return payload, hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -664,7 +714,7 @@ def generated_stamp(digest: str) -> dict[str, str]:
 def build_report(data: dict[str, Any], start: float | None, end: float | None, speed_unit: str) -> dict[str, Any]:
     """Collect everything any export format shows. This is the content of report.json."""
     start, end, count, metrics = summarize(data, start, end, speed_unit)
-    digest = content_digest(data)[1]
+    digest = content_sha256(data)
 
     def in_window(field: str, keys: tuple[str, ...]) -> list[dict[str, Any]]:
         return [
