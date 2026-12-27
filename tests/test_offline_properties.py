@@ -234,10 +234,6 @@ else:
         root = make_tree(tmp_path)
         assert review.bundle_file(root, "inside") == root / "data.csv"
 
-    @pytest.mark.xfail(
-        sys.version_info < (3, 13), strict=True, raises=RuntimeError,
-        reason="before 3.13, Path.resolve() raises RuntimeError on a symlink loop; bundle_file does not convert it",
-    )
     def test_bundle_file_symlink_loop_does_not_crash(tmp_path):
         root = make_tree(tmp_path)
         (root / "loop").symlink_to("loop")

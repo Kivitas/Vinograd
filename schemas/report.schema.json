@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "airspeed": {
+      "type": "null"
+    },
+    "artifacts": {
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "telemetry": {
+          "type": "string"
+        },
+        "track": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "events",
+        "status",
+        "telemetry",
+        "track"
+      ],
+      "type": "object"
+    },
+    "bundle_version": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "channels": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "max": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_time_s": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "mean": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "metric": {
+            "type": "string"
+          },
+          "min": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "min_time_s": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "missing": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "valid": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "max",
+          "max_time_s",
+          "mean",
+          "metric",
+          "min",
+          "min_time_s",
+          "missing",
+          "unit",
+          "valid"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "events": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "time_s": {
+            "type": "number"
+          },
+          "timestamp_us": {
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "time_s",
+          "timestamp_us"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "fuel_quantity": {
+      "type": "null"
+    },
+    "generated": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source_date_epoch",
+            "content_hash"
+          ]
+        },
+        "utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "basis",
+        "utc"
+      ],
+      "type": "object"
+    },
+    "ground_speed": {
+      "type": "null"
+    },
+    "origin_us": {
+      "pattern": "^[0-9]+$",
+      "type": "string"
+    },
+    "provenance": {
+      "type": "string"
+    },
+    "records": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "report_version": {
+      "const": 1
+    },
+    "status": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "time_s": {
+            "type": "number"
+          },
+          "timestamp_us": {
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note",
+          "source",
+          "status",
+          "time_s",
+          "timestamp_us"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "telemetry_schema": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "vertical_speed_unit": {
+      "enum": [
+        "m/s",
+        "km/h"
+      ]
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "window": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_s": {
+          "type": "number"
+        },
+        "end_s": {
+          "type": "number"
+        },
+        "start_s": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "duration_s",
+        "end_s",
+        "start_s"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "airspeed",
+    "artifacts",
+    "bundle_version",
+    "channels",
+    "content_sha256",
+    "events",
+    "fuel_quantity",
+    "generated",
+    "ground_speed",
+    "origin_us",
+    "provenance",
+    "records",
+    "report_version",
+    "status",
+    "telemetry_schema",
+    "title",
+    "vertical_speed_unit",
+    "warnings",
+    "window"
+  ],
+  "title": "Vinograd offline report",
+  "type": "object"
+}

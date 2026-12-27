@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
-"""Review local synthetic telemetry and export reports without device or network access."""
+"""Review local synthetic telemetry and export reports without device or network access.
+
+An export first builds one report object, writes it as report.json (validated against
+schemas/report.schema.json), and renders CSV, Markdown and PDF from that object alone.
+
+Exports are reproducible: the same recording and options give byte-identical files. The
+"generated" date (also the PDF CreationDate, ModDate and ID) never comes from the clock.
+It is SOURCE_DATE_EPOCH when that is set. Otherwise it is a placeholder derived from the
+SHA-256 of the imported recording: 2000-01-01 UTC plus the hash modulo 20 years. It tells
+two recordings apart but says nothing about when anything happened, and the human
+formats label it as such.
+"""
 
 from __future__ import annotations
 
@@ -7,8 +18,10 @@ import argparse
 import base64
 from bisect import bisect_left, bisect_right
 import csv
+from datetime import UTC, datetime, timedelta
 import hashlib
 from html.parser import HTMLParser
+from io import StringIO
 import json
 import math
 import os
@@ -21,13 +34,15 @@ import tempfile
 import textwrap
 from typing import Any
 
-from report import write_pdf_lines
+from report import REPORT_SCHEMA, validate_schema, write_pdf_lines
 
 
 TEMPLATE = Path(__file__).with_name("offline_review") / "viewer.html"
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "telemetry.fields.json"
 VERSION = 1
 UNIT_FACTORS = {"m/s": 1.0, "km/h": 3.6}
+DEFAULT_KEEP = 3
+REPORT_FILES = ("report.json", "report.csv", "report.md", "report.pdf")
 CHANNELS = (
     ("altitude_m", "Recorded altitude (reference unspecified)"),
     ("pitch_deg", "Pitch from vertical"),
@@ -54,7 +69,10 @@ def read_json(path: Path) -> Any:
 def bundle_file(root: Path, value: object) -> Path:
     if not isinstance(value, str) or not value or Path(value).is_absolute():
         raise ReviewError("artifact paths must be nonempty relative paths")
-    path = (root / value).resolve()
+    try:
+        path = (root / value).resolve()
+    except (OSError, RuntimeError) as error:  # before 3.13 a symlink loop is a RuntimeError
+        raise ReviewError("artifact path cannot be resolved") from error
     if not path.is_relative_to(root) or path == root:
         raise ReviewError("artifact path leaves the bundle")
     return path
@@ -288,7 +306,10 @@ def load_bundle(source: Path) -> dict[str, Any]:
             )
             artifacts[field] = "Synthetic fixture" if field == "status" else "Imported recording"
         except (OSError, ValueError, RecursionError) as error:
-            warnings.append(f"Optional {field} artifact unreadable: {error}")
+            # Name the file, not its absolute path: reports must not depend on where the bundle sits.
+            reason = (f"{error.strerror}: {Path(str(error.filename)).name}"
+                      if isinstance(error, OSError) and error.filename else str(error))
+            warnings.append(f"Optional {field} artifact unreadable: {reason}")
             artifacts[field] = "Unreadable"
             optional[field] = [] if field == "events" else None
 
@@ -453,80 +474,226 @@ def md(value: object) -> str:
     return "".join(f"\\{char}" if char in "\\`*_{}[]<>()#+!|&~" else char for char in text)
 
 
-def write_export_files(
-    data: dict[str, Any], stage: Path, start: float | None, end: float | None, speed_unit: str,
-) -> None:
+def content_digest(data: dict[str, Any]) -> tuple[str, str]:
+    """Return the canonical JSON of an imported recording and its SHA-256."""
+    payload = json.dumps(data, allow_nan=False, sort_keys=True, separators=(",", ":"))
+    return payload, hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def generated_stamp(digest: str) -> dict[str, str]:
+    """Date a report without reading the clock; the module docstring explains the choice."""
+    base = datetime(1970, 1, 1, tzinfo=UTC)
+    value = os.environ.get("SOURCE_DATE_EPOCH", "")
+    if value:
+        # 253402300799 is the last second of year 9999.
+        if not (value.isascii() and value.isdecimal() and int(value) <= 253_402_300_799):
+            raise ReviewError("SOURCE_DATE_EPOCH must be a whole number of seconds from 1970 to year 9999")
+        seconds, basis = int(value), "source_date_epoch"
+    else:
+        # 946684800 is 2000-01-01; 631152000 seconds are the following 20 years.
+        seconds, basis = 946_684_800 + int(digest, 16) % 631_152_000, "content_hash"
+    moment = base + timedelta(seconds=seconds)
+    return {"utc": moment.strftime("%Y-%m-%dT%H:%M:%SZ"), "basis": basis}
+
+
+def build_report(data: dict[str, Any], start: float | None, end: float | None, speed_unit: str) -> dict[str, Any]:
+    """Collect everything any export format shows. This is the content of report.json."""
     start, end, count, metrics = summarize(data, start, end, speed_unit)
-    metadata = {
-        "Report version": VERSION, "Telemetry schema": data["telemetry_schema"],
-        "Bundle version": data["bundle_version"], "Source": data["provenance"],
-        "Time origin (UTC epoch microseconds)": data["origin_us"],
-        "Window start (s)": start, "Window end (s)": end, "Window duration (s)": end - start,
-        "Records in window": count, "Vertical speed unit": speed_unit,
-        "Ground speed": None, "Airspeed": None, "Fuel quantity": None,
-    }
-    metadata.update({f"Artifact {key}": value for key, value in data["artifacts"].items()})
-    names = list(metrics[0])
-    headers = [
-        "Channel", "Unit", "Valid", "Missing", "Minimum", "Min time (s)",
-        "Maximum", "Max time (s)", "Mean",
-    ]
-    csv_metadata = {
+    digest = content_digest(data)[1]
+
+    def in_window(field: str, keys: tuple[str, ...]) -> list[dict[str, Any]]:
+        return [
+            {"time_s": row["time"], "timestamp_us": row["timestamp_us"], **{key: row[key] for key in keys}}
+            for row in data[field] if start <= row["time"] <= end
+        ]
+
+    return {
         "report_version": VERSION,
+        "content_sha256": digest,
+        "generated": generated_stamp(digest),
+        "title": data["title"],
+        "provenance": data["provenance"],
         "telemetry_schema": data["telemetry_schema"],
         "bundle_version": data["bundle_version"],
         "origin_us": data["origin_us"],
-        "window_start_s": start,
-        "window_end_s": end,
-        "window_duration_s": end - start,
+        "window": {"start_s": start, "end_s": end, "duration_s": end - start},
         "records": count,
+        "vertical_speed_unit": speed_unit,
+        "ground_speed": None,
+        "airspeed": None,
+        "fuel_quantity": None,
+        "artifacts": dict(data["artifacts"]),
+        "channels": [
+            {"key": channel["key"], **metric} for channel, metric in zip(data["channels"], metrics, strict=True)
+        ],
+        "events": in_window("events", ("label",)),
+        "status": None if data["status"] is None else in_window("status", ("source", "status", "note")),
+        "warnings": list(data["warnings"]),
     }
-    with (stage / "report.csv").open("w", newline="", encoding="utf-8") as target:
-        writer = csv.DictWriter(target, fieldnames=[*names, *csv_metadata])
-        writer.writeheader()
-        for row in metrics:
-            writer.writerow({key: plain(value) for key, value in (row | csv_metadata).items()})
 
-    lines = [f"# {md(data['title'])}", ""]
-    pdf = [plain(data["title"]), ""]
-    for key, value in metadata.items():
-        lines.append(f"- {key} — {md(value)}")
-        pdf.append(f"{key} - {plain(value)}")
-    lines.extend(["", "## Recorded channels", "", "| " + " | ".join(headers) + " |",
-                  "| " + " | ".join("---" for _ in headers) + " |"])
-    pdf.extend(["", "Recorded channels"])
-    for row in metrics:
-        lines.append("| " + " | ".join(md(row[key]) for key in names) + " |")
-        pdf.extend([
+
+# Renderers take the report object and nothing else, and name every key they read so that
+# the key order of a parsed report.json (sorted) cannot change their output.
+METRIC_KEYS = ("metric", "unit", "valid", "missing", "min", "min_time_s", "max", "max_time_s", "mean")
+HEADERS = ("Channel", "Unit", "Valid", "Missing", "Minimum", "Min time (s)", "Maximum", "Max time (s)", "Mean")
+
+
+def report_metadata(report: dict[str, Any]) -> list[tuple[str, object]]:
+    generated = report["generated"]
+    note = " (placeholder from recording content, not the export time)"
+    window = report["window"]
+    return [
+        ("Generated (UTC)", generated["utc"] + (note if generated["basis"] == "content_hash" else "")),
+        ("Report version", report["report_version"]),
+        ("Telemetry schema", report["telemetry_schema"]),
+        ("Bundle version", report["bundle_version"]),
+        ("Source", report["provenance"]),
+        ("Time origin (UTC epoch microseconds)", report["origin_us"]),
+        ("Window start (s)", window["start_s"]),
+        ("Window end (s)", window["end_s"]),
+        ("Window duration (s)", window["duration_s"]),
+        ("Records in window", report["records"]),
+        ("Vertical speed unit", report["vertical_speed_unit"]),
+        ("Ground speed", report["ground_speed"]),
+        ("Airspeed", report["airspeed"]),
+        ("Fuel quantity", report["fuel_quantity"]),
+        *((f"Artifact {name}", report["artifacts"][name]) for name in ("telemetry", "events", "status", "track")),
+    ]
+
+
+def report_entries(report: dict[str, Any]) -> list[tuple[str, list[tuple[object, list[str]]]]]:
+    """Events and status rows as (heading, [(time, details)])."""
+    return [
+        (heading, [(row["time_s"], [row[key] for key in keys if row[key]]) for row in report[field] or []])
+        for heading, field, keys in (
+            ("Recorded events", "events", ("label",)),
+            ("Mock status fixture", "status", ("source", "status", "note")),
+        )
+    ]
+
+
+def render_csv(report: dict[str, Any]) -> str:
+    window = report["window"]
+    shared = {
+        "report_version": report["report_version"],
+        "telemetry_schema": report["telemetry_schema"],
+        "bundle_version": report["bundle_version"],
+        "origin_us": report["origin_us"],
+        "window_start_s": window["start_s"],
+        "window_end_s": window["end_s"],
+        "window_duration_s": window["duration_s"],
+        "records": report["records"],
+    }
+    target = StringIO(newline="")
+    writer = csv.DictWriter(target, fieldnames=[*METRIC_KEYS, *shared])
+    writer.writeheader()
+    for row in report["channels"]:
+        writer.writerow({key: plain(value) for key, value in ({k: row[k] for k in METRIC_KEYS} | shared).items()})
+    return target.getvalue()
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    lines = [f"# {md(report['title'])}", ""]
+    lines.extend(f"- {key} — {md(value)}" for key, value in report_metadata(report))
+    lines.extend(["", "## Recorded channels", "", "| " + " | ".join(HEADERS) + " |",
+                  "| " + " | ".join("---" for _ in HEADERS) + " |"])
+    lines.extend("| " + " | ".join(md(row[key]) for key in METRIC_KEYS) + " |" for row in report["channels"])
+    for heading, entries in report_entries(report):
+        lines.extend(["", f"## {heading}", ""])
+        if not entries:
+            lines.append("No entries in the selected interval.")
+        lines.extend(f"- {plain(time)} s — " + " / ".join(map(md, details)) for time, details in entries)
+    if report["warnings"]:
+        lines.extend(["", "## Import warnings", ""])
+        lines.extend(f"- {md(warning)}" for warning in report["warnings"])
+    return "\n".join(lines) + "\n"
+
+
+def render_pdf(report: dict[str, Any], target: Path) -> None:
+    lines = [plain(report["title"]), ""]
+    lines.extend(f"{key} - {plain(value)}" for key, value in report_metadata(report))
+    lines.extend(["", "Recorded channels"])
+    for row in report["channels"]:
+        lines.extend([
             f"{plain(row['metric'])} ({row['unit']}) - {row['valid']} valid, {row['missing']} missing",
             f"  Min {plain(row['min'])} @ {plain(row['min_time_s'])} s, "
             f"max {plain(row['max'])} @ {plain(row['max_time_s'])} s, mean {plain(row['mean'])}",
         ])
-
-    for heading, field in [("Recorded events", "events"), ("Mock status fixture", "status")]:
-        lines.extend(["", f"## {heading}", ""])
-        pdf.extend(["", heading])
-        rows = [row for row in data[field] or [] if start <= row["time"] <= end]
-        if not rows:
+    for heading, entries in report_entries(report):
+        lines.extend(["", heading])
+        if not entries:
             lines.append("No entries in the selected interval.")
-            pdf.append(lines[-1])
-        for row in rows:
-            details = [value for key, value in row.items() if key not in ("time", "timestamp_us") and value]
-            lines.append(f"- {plain(row['time'])} s — " + " / ".join(md(value) for value in details))
-            pdf.append(f"{plain(row['time'])} s - " + " / ".join(plain(value) for value in details))
-
-    if data["warnings"]:
-        lines.extend(["", "## Import warnings", ""])
-        pdf.extend(["", "Import warnings"])
-        for warning in data["warnings"]:
-            lines.append(f"- {md(warning)}")
-            pdf.append(plain(warning))
-    (stage / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    wrapped = [segment for line in pdf for segment in (textwrap.wrap(line, width=86) or [""])]
-    write_pdf_lines(wrapped, stage / "report.pdf")
+        lines.extend(f"{plain(time)} s - " + " / ".join(map(plain, details)) for time, details in entries)
+    if report["warnings"]:
+        lines.extend(["", "Import warnings", *map(plain, report["warnings"])])
+    wrapped = [segment for line in lines for segment in (textwrap.wrap(line, width=86) or [""])]
+    date = datetime.strptime(report["generated"]["utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    write_pdf_lines(wrapped, target, date)
 
 
-def publish_export(data: dict[str, Any], output: Path, start: float | None, end: float | None, speed_unit: str) -> None:
+def write_export_files(
+    data: dict[str, Any], stage: Path, start: float | None, end: float | None, speed_unit: str,
+) -> None:
+    built = build_report(data, start, end, speed_unit)
+    validate_schema(built, REPORT_SCHEMA)
+    text = json.dumps(built, allow_nan=False, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    # Render from the parsed file content, so the other formats cannot hold anything it lacks.
+    report = json.loads(text)
+    # Bytes, so no platform newline translation can change the output.
+    (stage / "report.json").write_bytes(text.encode("utf-8"))
+    (stage / "report.csv").write_bytes(render_csv(report).encode("utf-8"))
+    (stage / "report.md").write_bytes(render_markdown(report).encode("utf-8"))
+    render_pdf(report, stage / "report.pdf")
+
+
+def generation_pattern(output: Path) -> re.Pattern[str]:
+    """Match the generation directory names of this export path; group 1 is the sequence number."""
+    # Exports made before retention have no sequence number. The suffix is mkdtemp's.
+    return re.compile(rf"\.{re.escape(output.name)}-export-(?:([0-9]{{8,}})-)?[a-z0-9_]{{8}}")
+
+
+def is_generation(path: Path) -> bool:
+    """A real directory holding a complete set of report files and nothing else."""
+    if path.is_symlink() or not path.is_dir():
+        return False
+    entries = list(path.iterdir())
+    names = {entry.name for entry in entries}
+    return ({"report.csv", "report.md", "report.pdf"} <= names <= set(REPORT_FILES)
+            and all(not entry.is_symlink() and entry.is_file() for entry in entries))
+
+
+def prune_exports(output: Path, keep: int) -> list[str]:
+    """Delete all but the newest generations; return a warning for each one left by an error."""
+    pattern = generation_pattern(output)
+    warnings: list[str] = []
+    try:
+        current = os.readlink(output)
+        found = []
+        for path in output.parent.iterdir():
+            match = pattern.fullmatch(path.name)
+            if match and path.name != current and is_generation(path):
+                found.append((int(match[1] or -1), path.lstat().st_mtime_ns, path.name, path))
+    except OSError as error:
+        return [f"Old export generations were not removed: {error}"]
+    # The published generation is one of the kept ones and is never a candidate.
+    for *_, path in sorted(found, reverse=True)[keep - 1:]:
+        try:
+            # is_generation() saw only regular files, and unlink never follows a link.
+            for entry in path.iterdir():
+                entry.unlink()
+            path.rmdir()
+        except OSError as error:
+            warnings.append(f"Old export generation {path.name} was not removed: {error}")
+    return warnings
+
+
+def publish_export(
+    data: dict[str, Any], output: Path, start: float | None, end: float | None, speed_unit: str,
+    keep: int = DEFAULT_KEEP,
+) -> list[str]:
+    """Publish a new generation behind the output link, then prune old ones; return warnings."""
+    if keep < 1:
+        raise ReviewError("keep at least one export generation")
     output.parent.mkdir(parents=True, exist_ok=True)
     prefix = f".{output.name}-export-"
     if output.is_symlink():
@@ -535,7 +702,10 @@ def publish_export(data: dict[str, Any], output: Path, start: float | None, end:
             raise ReviewError("export destination points to an unmanaged location")
     elif output.exists():
         raise ReviewError("choose a new directory name or a previous Vinograd export")
-    stage = Path(tempfile.mkdtemp(prefix=prefix, dir=output.parent))
+    pattern = generation_pattern(output)
+    matches = (pattern.fullmatch(path.name) for path in output.parent.iterdir())
+    sequence = 1 + max((int(match[1]) for match in matches if match and match[1]), default=0)
+    stage = Path(tempfile.mkdtemp(prefix=f"{prefix}{sequence:08d}-", dir=output.parent))
     published = False
     try:
         write_export_files(data, stage, start, end, speed_unit)
@@ -549,11 +719,11 @@ def publish_export(data: dict[str, Any], output: Path, start: float | None, end:
             for path in stage.iterdir():
                 path.unlink()
             stage.rmdir()
+    return prune_exports(output, keep)
 
 
 def import_run(data: dict[str, Any], database: Path) -> str:
-    payload = json.dumps(data, allow_nan=False, sort_keys=True, separators=(",", ":"))
-    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    payload, digest = content_digest(data)
     database.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(database)
     try:
@@ -572,11 +742,18 @@ def import_run(data: dict[str, Any], database: Path) -> str:
     return digest
 
 
+def keep_count(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     view = commands.add_parser("view", help="write a standalone HTML viewer")
-    export = commands.add_parser("export", help="publish CSV, Markdown and PDF")
+    export = commands.add_parser("export", help="publish JSON, CSV, Markdown and PDF")
     ingest = commands.add_parser("import", help="save a completed recording in a local SQLite archive")
     for command in (view, export, ingest):
         command.add_argument("input", type=Path, help="bundle directory, manifest.json or legacy CSV")
@@ -585,9 +762,12 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("--start", type=float, help="start of analysis window in elapsed seconds")
     export.add_argument("--end", type=float, help="end of analysis window in elapsed seconds")
     export.add_argument("--speed-unit", choices=UNIT_FACTORS, default="m/s")
+    export.add_argument("--keep", type=keep_count, default=DEFAULT_KEEP,
+                        help="export generations to retain, including the new one (default: %(default)s)")
     ingest.add_argument("--database", type=Path, required=True)
     args = parser.parse_args(argv)
     stage = "import recording"
+    notices: list[str] = []
     try:
         data = load_bundle(args.input)
         if args.command == "import":
@@ -602,12 +782,12 @@ def main(argv: list[str] | None = None) -> int:
             if args.command == "view":
                 write_view(data, destination)
             else:
-                publish_export(data, destination, args.start, args.end, args.speed_unit)
+                notices = publish_export(data, destination, args.start, args.end, args.speed_unit, args.keep)
             result = {"output": str(destination)}
-    except (OSError, ValueError, OverflowError, RecursionError, csv.Error, sqlite3.Error) as error:
+    except (OSError, ValueError, OverflowError, RuntimeError, csv.Error, sqlite3.Error) as error:
         print(f"vinograd offline: {stage}: {error}", file=sys.stderr)
         return 1
-    print(json.dumps({**result, "warnings": data["warnings"]}))
+    print(json.dumps({**result, "warnings": data["warnings"] + notices}))
     return 0
 
 
