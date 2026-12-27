@@ -5,13 +5,13 @@ Copyright (C) 2026 kivitas. Licensed under **LGPL-3.0-or-later** (see [LICENSE](
 
 ## Quick start · Offline log review
 
-The offline reviewer needs Python 3.10+ and a browser. From a fresh checkout, run:
+The offline reviewer needs Python 3.11+ and a browser. From a fresh checkout, run:
 
 ```bash
 python3 tools/vinograd_offline.py view examples/offline --output build/offline-demo/review.html
 ```
 
-Open `build/offline-demo/review.html` directly in your browser. The page includes the synthetic timeline, recorded channels, mock subsystem status, and fictional track. It runs from local files without a server, map tiles, or device access.
+Open `build/offline-demo/review.html` directly in your browser. The page includes the synthetic timeline, recorded channels, mock subsystem status, and fictional track. It runs from local files without a server, map tiles, or device access. Long recordings are stored at several downsampled resolutions (M4, so peaks and gaps stay visible) and the page picks the one that fits each chart's width; raw samples are embedded only when the page fits `--budget-mb` (default 16). Each chart says which resolution it is drawn from, and the recording summary is always computed from raw samples.
 
 ```bash
 python3 tools/vinograd_offline.py export examples/offline --output build/offline-demo/report
