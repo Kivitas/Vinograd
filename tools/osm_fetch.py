@@ -107,7 +107,7 @@ def _fetch_expected_md5(url: str) -> str | None:
     md5sum output). Returns None when unavailable: verification is
     skipped and reported, never silently claimed."""
     try:
-        with urllib.request.urlopen(url + ".md5", timeout=30) as resp:
+        with urllib.request.urlopen(url + ".md5", timeout=30) as resp:  # noqa: S310 (URL from region_url)
             text = resp.read().decode("utf-8", "replace").strip()
     except Exception:
         return None
@@ -148,17 +148,17 @@ def download(key: str, force: bool = False, quiet: bool = False, progress=None) 
         try:
             complete = False
             try:
-                req = urllib.request.Request(url)
+                req = urllib.request.Request(url)  # noqa: S310 (URL from region_url)
                 if have > 0:
                     req.add_header("Range", f"bytes={have}-")
-                resp_cm = urllib.request.urlopen(req, timeout=120)
+                resp_cm = urllib.request.urlopen(req, timeout=120)  # noqa: S310 (URL from region_url)
             except urllib.error.HTTPError as exc:
                 if exc.code == 416 and have > 0:
                     complete = True   # the .part already holds the whole file
                     resp_cm = None
                 else:
                     raise
-            hasher = hashlib.md5()
+            hasher = hashlib.md5(usedforsecurity=False)
             if complete:
                 with open(tmp, "rb") as fh:
                     for block in iter(lambda: fh.read(1 << 20), b""):

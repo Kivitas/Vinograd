@@ -1,0 +1,36 @@
+[project]
+name = "vinograd"
+version = "3.0.0"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["ruff", "mypy"]
+test = ["pytest", "pytest-cov", "hypothesis"]
+
+[tool.ruff]
+# target-version is taken from requires-python above.
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "S", "SIM", "UP", "RUF"]
+# PTH (pathlib) is deliberately not enabled for this pass.
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+# Written by the codegen step (make codegen); do not reformat by hand.
+"tools/generated_*.py" = ["E501"]
+
+[tool.mypy]
+strict = true
+files = ["tools/vinograd_offline.py", "tools/report.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+include = ["tools/vinograd_offline.py", "tools/report.py"]
+
+[tool.coverage.report]
+# Measured 83% when set; raise by 5 as tests are added.
+fail_under = 80

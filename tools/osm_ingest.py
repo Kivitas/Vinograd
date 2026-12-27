@@ -116,7 +116,7 @@ def ingest_geojson(conn, path, counter, bbox=None, max_features=None) -> int:
         props = feat.get("properties", {}) or {}
         str_props = {str(k): str(v) for k, v in props.items() if v is not None}
         cls = osm_pbf.classify_tags(str_props)
-        if "kind" in props and props["kind"]:
+        if props.get("kind"):
             kind = str(props["kind"])
             subtype = str(props.get("subtype", cls[1] if cls else ""))
         elif cls is not None:
@@ -137,7 +137,7 @@ def ingest_geojson(conn, path, counter, bbox=None, max_features=None) -> int:
 
 def ingest_osm_xml(conn, path, counter, bbox=None, max_features=None) -> int:
     # iterparse keeps memory flat: each <node> is cleared after use.
-    context = ET.iterparse(path, events=("end",))
+    context = ET.iterparse(path, events=("end",))  # noqa: S314 (operator file; no defusedxml)
     inserted = 0
     for _event, elem in context:
         if elem.tag != "node":
@@ -181,7 +181,7 @@ def ingest_pbf(conn, path, counter, bbox=None, max_features=None) -> int:
         if bbox is not None:
             cmd += ["--bbox", f"{bbox[1]},{bbox[0]},{bbox[3]},{bbox[2]}"]
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True)
+            proc = subprocess.run(cmd, capture_output=True, text=True)  # noqa: S603 (argv list, no shell)
             if proc.returncode != 0:
                 raise RuntimeError(f"osmium export failed ({proc.returncode}): "
                                    f"{proc.stderr.strip()[:200]}")
@@ -198,12 +198,10 @@ def ingest_pbf(conn, path, counter, bbox=None, max_features=None) -> int:
     print(json.dumps({"info": "using_stdlib_pbf_reader",
                       "note": "install osmium for planet-scale extracts"}),
           file=sys.stderr)
-    inserted = 0
-    for lat, lon, name, kind, subtype, ele_m, radius_m in osm_pbf.iter_features(
-            path, bbox=bbox, include_ways=True):
+    for inserted, (lat, lon, name, kind, subtype, ele_m, radius_m) in enumerate(
+            osm_pbf.iter_features(path, bbox=bbox, include_ways=True), 1):
         counter = insert(conn, path, name, kind, lat, lon, counter,
                          subtype=subtype, ele_m=ele_m, radius_m=radius_m)
-        inserted += 1
         if inserted % 5000 == 0:
             conn.commit()
         if max_features is not None and inserted >= max_features:

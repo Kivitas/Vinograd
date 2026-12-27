@@ -55,7 +55,7 @@ def run_worker(stage: str, source: Path, output: Path) -> None:
 
 def measure_stage(stage: str, source: Path, output: Path) -> dict:
     command = [sys.executable, str(SCRIPT), "--worker", stage, str(source), str(output)]
-    process = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True, timeout=120)
+    process = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True, timeout=120)  # noqa: S603 (argv list, no shell)
     return json.loads(process.stdout)
 
 

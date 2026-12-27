@@ -18,9 +18,9 @@ Do not use this to control a real rocket. See LICENSE and README.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 
@@ -31,7 +31,6 @@ sys.path.insert(0, os.path.join(ROOT, "simulation", "python-scenarios"))
 
 import osm_fetch          # noqa: E402
 import osm_pbf            # noqa: E402
-import osm_world          # noqa: E402
 
 BANNER = r"""
  __   __ _             _
@@ -56,7 +55,7 @@ def ask(prompt: str, default: str = "") -> str:
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=ROOT, text=True, **kw)
+    return subprocess.run(cmd, cwd=ROOT, text=True, **kw)  # noqa: S603 (argv list, no shell)
 
 
 # --------------------------------------------------------------------- maps
@@ -91,9 +90,7 @@ def map_load(source: str, quiet: bool = False, bbox: str | None = None,
         if rc != 0:
             return False, "download failed"
         path = osm_fetch.target_path(key)
-    elif source.startswith("pbf:"):
-        path = source.split(":", 1)[1]
-    elif source.startswith("json:"):
+    elif source.startswith("pbf:") or source.startswith("json:"):
         path = source.split(":", 1)[1]
     else:
         return False, f"unknown map source {source!r}"
@@ -126,11 +123,11 @@ def query_cell(lat: float, lon: float, limit: int = 8) -> list[dict]:
     import sqlite3
     if not os.path.exists(index_path()):
         return []
-    conn = sqlite3.connect(index_path())
-    rows = conn.execute(
-        "SELECT name, kind, centroid_lat, centroid_lon FROM osm_features "
-        "WHERE cell_lat=? AND cell_lon=? ORDER BY name LIMIT ?",
-        (int(lat // 1), int(lon // 1), limit)).fetchall()
+    with contextlib.closing(sqlite3.connect(index_path())) as conn:
+        rows = conn.execute(
+            "SELECT name, kind, centroid_lat, centroid_lon FROM osm_features "
+            "WHERE cell_lat=? AND cell_lon=? ORDER BY name LIMIT ?",
+            (int(lat // 1), int(lon // 1), limit)).fetchall()
     return [{"name": r[0], "kind": r[1], "lat": r[2], "lon": r[3]} for r in rows]
 
 
@@ -139,15 +136,15 @@ def nearest_feature(lat: float, lon: float, limit: int = 8) -> list[dict]:
     import sqlite3
     if not os.path.exists(index_path()):
         return []
-    conn = sqlite3.connect(index_path())
     cells = [(int(lat // 1) + dy, int(lon // 1) + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
     best: list[tuple[float, dict]] = []
-    for cy, cx in cells:
-        for name, kind, flat, flon in conn.execute(
-                "SELECT name, kind, centroid_lat, centroid_lon FROM osm_features "
-                "WHERE cell_lat=? AND cell_lon=? LIMIT 2000", (cy, cx)):
-            d2 = (flat - lat) ** 2 + (flon - lon) ** 2
-            best.append((d2, {"name": name, "kind": kind, "lat": flat, "lon": flon}))
+    with contextlib.closing(sqlite3.connect(index_path())) as conn:
+        for cy, cx in cells:
+            for name, kind, flat, flon in conn.execute(
+                    "SELECT name, kind, centroid_lat, centroid_lon FROM osm_features "
+                    "WHERE cell_lat=? AND cell_lon=? LIMIT 2000", (cy, cx)):
+                d2 = (flat - lat) ** 2 + (flon - lon) ** 2
+                best.append((d2, {"name": name, "kind": kind, "lat": flat, "lon": flon}))
     best.sort(key=lambda p: p[0])
     return [b[1] for b in best[:limit]]
 
@@ -201,7 +198,7 @@ def _append_track_landmarks(track_geojson: str, anchor: tuple[float, float]) -> 
         c_lat = int(anchor[0] // 1)
         c_lon = int(anchor[1] // 1)
         rows = conn.execute(
-            f"SELECT {', '.join(sel_cols)} FROM osm_features "
+            f"SELECT {', '.join(sel_cols)} FROM osm_features "  # noqa: S608 (fixed column list)
             "WHERE cell_lat BETWEEN ? AND ? AND cell_lon BETWEEN ? AND ? "
             "AND name IS NOT NULL AND name <> ''",
             (c_lat - 1, c_lat + 1, c_lon - 1, c_lon + 1),

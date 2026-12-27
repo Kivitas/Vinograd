@@ -19,7 +19,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 def run_timed(argv: list[str]) -> float:
     start = time.perf_counter()
-    subprocess.run(argv, check=True, capture_output=True, text=True, cwd=ROOT)
+    subprocess.run(argv, check=True, capture_output=True, text=True, cwd=ROOT)  # noqa: S603 (argv list, no shell)
     return time.perf_counter() - start
 
 
@@ -32,7 +32,7 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory() as td:
         scenario = os.path.join(td, "bench_scenario.json")
         csv_out = os.path.join(td, "bench.csv")
-        subprocess.run([
+        subprocess.run([  # noqa: S603 (argv list, no shell)
             sys.executable, "simulation/python-scenarios/generate_scenario.py",
             "--output", scenario, "--city", "San Francisco",
             "--seed", "1", "--duration-s", "60",

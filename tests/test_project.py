@@ -1,7 +1,6 @@
 """Python unit tests: OSM maths, scenario generation, validation,
 analytics, and report generation (CSV/Markdown/PDF structure)."""
 import os
-import statistics
 import sys
 import tempfile
 import types

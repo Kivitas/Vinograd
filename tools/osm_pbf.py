@@ -164,7 +164,7 @@ def _groups(block: bytes):
 
 def _node_tags(keys: list[int], vals: list[int], table: list[str]) -> dict[str, str]:
     tags = {}
-    for k, v in zip(keys, vals):
+    for k, v in zip(keys, vals, strict=False):
         if 0 < k < len(table) and 0 < v < len(table):
             tags[table[k]] = table[v]
     return tags
@@ -361,7 +361,7 @@ def _dense_fast(value: bytes, table: list[str], gran: int, lat_off: int, lon_off
         if bbox is not None and not (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
             continue
         tags = {}
-        for k, v in zip(pairs[0::2], pairs[1::2]):
+        for k, v in zip(pairs[0::2], pairs[1::2], strict=False):
             if 0 < k < len(table) and 0 < v < len(table):
                 tags[table[k]] = table[v]
         if tags:
@@ -389,15 +389,15 @@ def _decode_blob_fast(blob: bytes, require_key: str | None, bbox) -> list:
                     out.extend(_dense_fast(value, table, gran, lat_off, lon_off, name_idx, bbox))
                 except _NotCanonical:
                     for lat, lon, _id, tags in _decode_group(group, table, gran, lat_off, lon_off):
-                        if require_key is None or require_key in tags:
-                            if bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
-                                out.append((lat, lon, tags))
+                        if (require_key is None or require_key in tags) and (
+                                bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])):
+                            out.append((lat, lon, tags))
                     break
             elif field == 1:  # plain (non-dense) nodes are rare: reference path
                 for lat, lon, _id, tags in _decode_group(group, table, gran, lat_off, lon_off):
-                    if require_key is None or require_key in tags:
-                        if bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
-                            out.append((lat, lon, tags))
+                    if (require_key is None or require_key in tags) and (
+                            bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])):
+                        out.append((lat, lon, tags))
                 break
     return out
 
@@ -474,7 +474,7 @@ _PRIORITY_ORDER = ("aeroway", "natural", "man_made", "place", "amenity",
                    "building", "highway", "waterway")
 _ELE_COMMA_RE = re.compile(r"(?<=\d),(?=\d{3}(?:\D|$))")
 _ELE_NUM_RE = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?)")
-_ELE_FEET_RE = re.compile(r"(?:\bft\b|\bfeet\b|['′]$)", re.I)
+_ELE_FEET_RE = re.compile(r"(?:\bft\b|\bfeet\b|['\u2032]$)", re.I)
 
 
 def parse_ele_m(val: str | None) -> float | None:
@@ -665,7 +665,7 @@ def _pass2_blob(blob: bytes) -> tuple[dict[int, tuple[float, float]], list]:
                         if bbox is not None and not (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
                             continue
                         tags = {}
-                        for k, v in zip(pairs[0::2], pairs[1::2]):
+                        for k, v in zip(pairs[0::2], pairs[1::2], strict=False):
                             if 0 < k < len(table) and 0 < v < len(table):
                                 tags[table[k]] = table[v]
                         cls = classify_tags(tags)
@@ -677,10 +677,10 @@ def _pass2_blob(blob: bytes) -> tuple[dict[int, tuple[float, float]], list]:
                         if nid in needed:
                             coords[nid] = (lat, lon)
                         cls = classify_tags(tags)
-                        if cls is not None:
-                            if bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
-                                pois.append((lat, lon, tags.get("name", ""),
-                                             cls[0], cls[1], parse_ele_m(tags.get("ele")), 0.0))
+                        if cls is not None and (
+                                bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])):
+                            pois.append((lat, lon, tags.get("name", ""),
+                                         cls[0], cls[1], parse_ele_m(tags.get("ele")), 0.0))
                     break
             elif field == 1:  # Plain Node
                 node_id = lat_raw = lon_raw = None
@@ -705,10 +705,9 @@ def _pass2_blob(blob: bytes) -> tuple[dict[int, tuple[float, float]], list]:
                     coords[node_id] = (lat, lon)
                 tags = _node_tags(keys, vals, table)
                 cls = classify_tags(tags)
-                if cls is not None:
-                    if bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
-                        pois.append((lat, lon, tags.get("name", ""),
-                                     cls[0], cls[1], parse_ele_m(tags.get("ele")), 0.0))
+                if cls is not None and (bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])):
+                    pois.append((lat, lon, tags.get("name", ""),
+                                 cls[0], cls[1], parse_ele_m(tags.get("ele")), 0.0))
     return coords, pois
 
 

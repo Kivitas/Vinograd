@@ -15,9 +15,9 @@ import sqlite3
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
-from osm_pbf import haversine_m  # noqa: E402
-from osm_world import CITIES, region_for_point  # noqa: E402
-from generated_fields import SCHEMA_VERSION  # noqa: E402
+from osm_pbf import haversine_m
+from osm_world import CITIES, region_for_point
+from generated_fields import SCHEMA_VERSION
 
 
 def _query_map_context(
@@ -54,7 +54,7 @@ def _query_map_context(
         c_lat = int(lat // 1)
         c_lon = int(lon // 1)
         rows = conn.execute(
-            f"SELECT {', '.join(sel_cols)} FROM osm_features "
+            f"SELECT {', '.join(sel_cols)} FROM osm_features "  # noqa: S608 (fixed column list)
             "WHERE cell_lat BETWEEN ? AND ? AND cell_lon BETWEEN ? AND ?",
             (c_lat - 1, c_lat + 1, c_lon - 1, c_lon + 1),
         ).fetchall()
@@ -81,16 +81,16 @@ def _query_map_context(
         if dist_m <= 10000.0:
             if has_ele and ele_m is not None:
                 ele_within_10km.append(float(ele_m))
-            if kind_s in ("man_made", "building", "aeroway"):
-                if best_obs_dist is None or dist_m < best_obs_dist:
-                    best_obs_dist = dist_m
+            if kind_s in ("man_made", "building", "aeroway") and (
+                    best_obs_dist is None or dist_m < best_obs_dist):
+                best_obs_dist = dist_m
 
     ground_ele = (
         float(explicit_ele)
         if explicit_ele is not None
         else (best_ele_val if best_ele_val is not None else 0.0)
     )
-    max_terrain = max([ground_ele] + ele_within_10km)
+    max_terrain = max([ground_ele, *ele_within_10km])
     nearest_obs_dist = round(best_obs_dist, 2) if best_obs_dist is not None else 0.0
     return ground_ele, max_terrain, nearest_obs_dist, 0.0
 

@@ -28,7 +28,7 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench lint py-test
 all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/test_linux_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
@@ -131,6 +131,16 @@ acceptance: all schema-check
 
 bench: all
 	python3 tools/benchmark.py --records 100000 --output build/benchmark.json
+
+lint:
+	python3 -m ruff check .
+	python3 -m mypy
+
+# ResourceWarning raised during garbage collection surfaces as an "unraisable"
+# warning under pytest, so both filters are needed to fail on a leaked handle.
+py-test:
+	python3 -m pytest --cov --cov-report=term-missing \
+		-W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning
 
 offline-demo:
 	python3 tools/vinograd_offline.py view examples/offline --output build/offline-demo/review.html

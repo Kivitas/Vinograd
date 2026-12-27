@@ -22,7 +22,7 @@ import sys
 import time
 
 import generated_actuator as act
-from generated_fields import COLUMNS, FIELD_COUNT, FLOAT_BOUNDS, HEADER, INT_BOUNDS, SCHEMA_VERSION
+from generated_fields import COLUMNS, FLOAT_BOUNDS, HEADER, INT_BOUNDS, SCHEMA_VERSION
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = os.path.join(HERE, "..", "schemas", "sql", "sqlite_schema.sql")

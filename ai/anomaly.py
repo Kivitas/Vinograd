@@ -29,7 +29,7 @@ import statistics
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
-from generated_fields import FLOAT_BOUNDS, INT_BOUNDS, SCHEMA_VERSION  # noqa: E402
+from generated_fields import FLOAT_BOUNDS, SCHEMA_VERSION
 
 MODEL_ID = "baseline-rules-zscore"
 MODEL_VERSION = "2.0.0"
@@ -202,7 +202,7 @@ def _predictive_maintenance(rows: list[dict]) -> dict:
         mean_x = statistics.fmean(xs)
         mean_y = statistics.fmean(batteries)
         denom = sum((x - mean_x) ** 2 for x in xs) or 1
-        slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, batteries)) / denom
+        slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, batteries, strict=True)) / denom
 
     degradation = min(1.0, 0.6 * fault_density + 0.6 * vib_burden
                       + max(0.0, -slope * 1000.0))

@@ -14,9 +14,10 @@ import csv
 import json
 import os
 import sys
+from typing import Any
 
 
-def summary_rows(csv_path: str) -> list[dict]:
+def summary_rows(csv_path: str) -> list[dict[str, Any]]:
     import statistics
     with open(csv_path, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
@@ -54,14 +55,14 @@ def summary_rows(csv_path: str) -> list[dict]:
     return table
 
 
-def write_csv_report(table: list[dict], path: str) -> None:
+def write_csv_report(table: list[dict[str, Any]], path: str) -> None:
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["metric", "min", "max", "mean"])
         w.writeheader()
         w.writerows(table)
 
 
-def write_markdown(table: list[dict], analysis: dict | None, path: str,
+def write_markdown(table: list[dict[str, Any]], analysis: dict[str, Any] | None, path: str,
                    title: str) -> None:
     lines = [f"# {title}", "",
              "Simulated aerospace telemetry demonstrator - ground-based only.", "",
@@ -82,7 +83,7 @@ def _pdf_escape(text: str) -> str:
     return text.replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)")
 
 
-def write_pdf_report(table: list[dict], analysis: dict | None, path: str,
+def write_pdf_report(table: list[dict[str, Any]], analysis: dict[str, Any] | None, path: str,
                      title: str) -> None:
     """Write a minimal multi-section PDF and verify its xref offsets."""
     lines: list[str] = [title, ""]
@@ -98,7 +99,7 @@ def write_pdf_report(table: list[dict], analysis: dict | None, path: str,
     write_pdf_lines(lines, path)
 
 
-def write_pdf_lines(lines: list[str], path) -> None:
+def write_pdf_lines(lines: list[str], path: str | os.PathLike[str]) -> None:
     """Write paginated text to PDF and verify its cross-reference table."""
     # Split into pages of 48 lines; text content uses BT/ET with TL/Td.
     pages = [lines[i:i + 48] for i in range(0, len(lines), 48)] or [["(empty)"]]
@@ -142,8 +143,8 @@ def write_pdf_lines(lines: list[str], path) -> None:
     # Mechanical verification: re-read the xref and confirm each offset
     # actually points at the "<n> 0 obj" header it claims.
     text = bytes(out)
-    assert text.startswith(b"%PDF-1.4")
-    assert text.rstrip().endswith(b"%%EOF")
+    if not (text.startswith(b"%PDF-1.4") and text.rstrip().endswith(b"%%EOF")):
+        raise RuntimeError("pdf header or trailer missing")
     xref_pos = int(text.rsplit(b"startxref\n", 1)[1].split(b"\n", 1)[0])
     xref_block = text[xref_pos:].split(b"\n")
     entries = xref_block[3:3 + len(objects)]
@@ -157,7 +158,7 @@ def write_pdf_lines(lines: list[str], path) -> None:
         fh.write(out)
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("csv_path")
     ap.add_argument("--analysis", help="JSON from ai/anomaly.py")

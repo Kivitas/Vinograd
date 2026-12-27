@@ -20,7 +20,7 @@ def main() -> int:
         return 2
     started = time.perf_counter()
     # Child output goes to stderr so stdout stays one parseable JSON object.
-    proc = subprocess.run(sys.argv[1:], stdout=sys.stderr)
+    proc = subprocess.run(sys.argv[1:], stdout=sys.stderr)  # noqa: S603 (argv list, no shell)
     elapsed = time.perf_counter() - started
     usage = resource.getrusage(resource.RUSAGE_CHILDREN)
     print(json.dumps({
