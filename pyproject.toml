@@ -25,7 +25,7 @@ select = ["E", "F", "W", "B", "S", "SIM", "UP", "RUF"]
 
 [tool.mypy]
 strict = true
-files = ["tools/vinograd_offline.py", "tools/report.py"]
+files = ["tools/vinograd_offline.py", "tools/report.py", "tools/validate_bundle.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

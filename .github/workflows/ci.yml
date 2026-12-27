@@ -114,6 +114,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: make vectors
 
+      - name: Bundle JSON Schemas
+        if: ${{ !cancelled() }}
+        run: make bundle-schemas
+
       - name: ASan + UBSan (C HAL tests and sim-engine selftest)
         if: ${{ !cancelled() }}
         run: make sanitize
