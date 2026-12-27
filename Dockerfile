@@ -25,12 +25,6 @@ ARG RUSTUP_SHA256_AMD64=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a
 ARG RUSTUP_SHA256_ARM64=62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125
 # The stable release at the time of pinning.
 ARG RUST_VERSION=1.101.0
-# Python dev tools; keep in step with the "Python tools" steps in ci.yml.
-ARG PYTEST_VERSION=9.1.1
-ARG PYTEST_COV_VERSION=7.1.0
-ARG HYPOTHESIS_VERSION=6.179.0
-ARG RUFF_VERSION=0.16.9
-ARG MYPY_VERSION=2.3.1
 
 ENV LANG=C.UTF-8 \
     RUSTUP_HOME=/opt/rust/rustup \
@@ -72,14 +66,13 @@ RUN set -eu; \
         --default-toolchain "$RUST_VERSION" --component clippy,rustfmt; \
     rm -f go.tar.gz node.tar.xz rustup-init
 
+# Python dev tools, pinned in requirements-dev.txt (shared with ci.yml and offline.yml).
+COPY requirements-dev.txt /tmp/requirements-dev.txt
+
 # A venv first on PATH, so `python3` in make targets resolves to it (as in CI).
 RUN python3 -m venv /opt/pytools \
-    && /opt/pytools/bin/pip install --no-cache-dir \
-        "pytest==$PYTEST_VERSION" \
-        "pytest-cov==$PYTEST_COV_VERSION" \
-        "hypothesis==$HYPOTHESIS_VERSION" \
-        "ruff==$RUFF_VERSION" \
-        "mypy==$MYPY_VERSION"
+    && /opt/pytools/bin/pip install --no-cache-dir -r /tmp/requirements-dev.txt \
+    && rm -f /tmp/requirements-dev.txt
 
 RUN useradd --create-home --uid 10001 --shell /bin/bash vinograd \
     && install -d -o vinograd -g vinograd /opt/vinograd
