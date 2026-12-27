@@ -256,11 +256,11 @@ jobs:
           clang -fsanitize=fuzzer,address -g -std=c11 -DVINOGRAD_HARDWARE=1 \
             -Ifirmware-core/c-hal/include \
             firmware-core/c-hal/fuzz/node_json.c firmware-core/c-hal/src/actuator_backend.c \
-            firmware-core/c-hal/src/health.c -lm -o /tmp/node_json_fuzz
+            firmware-core/c-hal/src/sensors.c firmware-core/c-hal/src/health.c -lm -o /tmp/node_json_fuzz
           clang -fsanitize=fuzzer,address -g -std=c11 -DVINOGRAD_HARDWARE=1 \
             -Ifirmware-core/c-hal/include \
             firmware-core/c-hal/fuzz/vg1_frame.c firmware-core/c-hal/src/actuator_backend.c \
-            firmware-core/c-hal/src/health.c -lm -o /tmp/vg1_frame_fuzz
+            firmware-core/c-hal/src/sensors.c firmware-core/c-hal/src/health.c -lm -o /tmp/vg1_frame_fuzz
           clang++ -fsanitize=fuzzer,address -g -std=c++17 \
             -Isimulation/cpp-engine/include -Ifirmware-core/c-hal/include \
             firmware-core/cpp-engine/fuzz/tsr1_replay.cpp simulation/cpp-engine/src/recorder.cpp \
