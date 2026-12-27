@@ -249,3 +249,18 @@ jobs:
           name: benchmark
           path: build/benchmark.json
           if-no-files-found: ignore
+
+  # Builds the image (which runs `make && make test` inside it) and runs its
+  # default command, the offline demo, with no network and no devices.
+  docker:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build image
+        run: docker build --tag vinograd:ci .
+
+      - name: Run the default command
+        run: docker run --rm --network none vinograd:ci
