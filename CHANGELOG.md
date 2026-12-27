@@ -18,4 +18,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
-- Pending: `--interlocks none` option (see docs/safety.md)
+- Planned: removal of the `--interlocks none` option (plan.md §2, not yet implemented)
