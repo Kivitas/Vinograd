@@ -42,6 +42,11 @@ SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "telemetry.field
 VERSION = 1
 UNIT_FACTORS = {"m/s": 1.0, "km/h": 3.6}
 DEFAULT_KEEP = 3
+# Pages embed raw samples up to this many rows; above it only reduced levels.
+RAW_EMBED_LIMIT = 20_000
+# M4 is pixel-exact (first, min, max, last per column) and needs ~4 points per
+# column. The coarsest level uses this many columns; finer levels are x4 steps.
+M4_COARSE_COLUMNS = 1000
 REPORT_FILES = ("report.json", "report.csv", "report.md", "report.pdf")
 CHANNELS = (
     ("altitude_m", "Recorded altitude (reference unspecified)"),
@@ -284,6 +289,18 @@ def load_bundle(source: Path) -> dict[str, Any]:
         raise ReviewError("unsupported time reference; expected utc_epoch_us")
 
     telemetry = bundle_file(root, manifest.get("telemetry")) if is_bundle else source
+    artifact_paths: dict[str, str] = {}
+    if is_bundle:
+        for field in ("telemetry", "events", "status", "track"):
+            value = manifest.get(field)
+            if isinstance(value, str):
+                artifact_paths[field] = value
+    integrity = (
+        verify_integrity(root, manifest, artifact_paths) if is_bundle
+        else {"status": "unverified",
+              "message": "A bare CSV has no manifest checksum map; integrity is unverified.",
+              "files": []}
+    )
     warnings: list[str] = []
     timestamps, sequences, gaps, channels = read_telemetry(
         telemetry, {field["name"]: field for field in schema["fields"]}, warnings,
@@ -330,6 +347,7 @@ def load_bundle(source: Path) -> dict[str, Any]:
         "channels": channels,
         "warnings": warnings,
         "artifacts": artifacts,
+        "integrity": integrity,
         **optional,
     }
 
@@ -397,6 +415,198 @@ def content_security_policy(page: str) -> str:
     ])
 
 
+def verify_integrity(root: Path, manifest: dict[str, Any], paths: dict[str, str]) -> dict[str, Any]:
+    """Check the optional manifest ``files`` SHA-256 map against the bundle files."""
+    files = manifest.get("files")
+    entries: list[dict[str, Any]] = []
+    if not isinstance(files, dict):
+        for rel in paths.values():
+            entries.append({"path": rel, "status": "unverified"})
+        return {
+            "status": "unverified",
+            "message": "Manifest has no files checksum map; bundle integrity is unverified.",
+            "files": entries,
+        }
+    status = "verified"
+    for rel in paths.values():
+        expected = files.get(rel)
+        if not isinstance(expected, str) or len(expected) != 64:
+            entries.append({"path": rel, "status": "unverified"})
+            if status == "verified":
+                status = "unverified"
+            continue
+        try:
+            digest = hashlib.sha256(bundle_file(root, rel).read_bytes()).hexdigest()
+        except (OSError, ReviewError):
+            digest = ""
+        if digest == expected.lower():
+            entries.append({"path": rel, "status": "verified"})
+        else:
+            entries.append({"path": rel, "status": "mismatch",
+                            "expected": expected.lower(), "actual": digest})
+            status = "mismatch"
+    messages = {
+        "verified": "All listed files match their SHA-256 checksums.",
+        "unverified": "Some files are not listed in the manifest checksum map; integrity is unverified.",
+        "mismatch": "At least one file does not match its manifest SHA-256 checksum.",
+    }
+    return {"status": status, "message": messages[status], "files": entries}
+
+
+def channel_summary(times: list[float], channel: dict[str, Any]) -> dict[str, Any]:
+    """Summary computed from the original samples, never from a reduced level."""
+    values = channel["samples"]
+    valid = [(index, value) for index, value in enumerate(values) if value is not None]
+    if not valid:
+        return {"min": None, "max": None, "mean": None, "valid": 0, "missing": len(values),
+                "min_time_s": None, "max_time_s": None}
+    low = min(valid, key=lambda pair: pair[1])
+    high = max(valid, key=lambda pair: pair[1])
+    return {
+        "min": low[1], "max": high[1],
+        "mean": statistics.fmean(value for _, value in valid),
+        "valid": len(valid), "missing": len(values) - len(valid),
+        "min_time_s": times[low[0]], "max_time_s": times[high[0]],
+    }
+
+
+def m4_indices(x: list[float], y: list[float], columns: int) -> list[int]:
+    """Return M4 indices: first, min, max and last per pixel column, in order."""
+    n = len(x)
+    if columns <= 0 or n <= columns * 4 or n < 3:
+        return list(range(n))
+    chosen: list[int] = []
+    x0, x1 = x[0], x[-1]
+    span = x1 - x0
+    scale = (columns - 1) / span if span > 0 else 0.0
+
+    def column_of(index: int) -> int:
+        return round((x[index] - x0) * scale) if span > 0 else 0
+
+    start = 0
+    while start < n:
+        column = column_of(start)
+        stop, low, high = start, start, start
+        while stop < n and column_of(stop) == column:
+            if y[stop] < y[low]:
+                low = stop
+            if y[stop] > y[high]:
+                high = stop
+            stop += 1
+        chosen.extend(sorted({start, low, high, stop - 1}))
+        start = stop
+    return chosen
+
+
+def reduced_series(times: list[float], samples: list[float | None], columns: int) -> dict[str, list[Any]]:
+    """Reduce one channel to M4 columns per contiguous finite segment.
+
+    A gap (a run of missing samples) is stored as an explicit null point at
+    the next recorded time so the chart breaks the line there.
+    """
+    t_out: list[float] = []
+    v_out: list[float | None] = []
+    n = len(times)
+    span_total = (times[-1] - times[0]) if n > 1 else 0.0
+    index = 0
+    while index < n:
+        if samples[index] is None:
+            index += 1
+            continue
+        start = index
+        while index < n and samples[index] is not None:
+            index += 1
+        stop = index
+        t_seg = times[start:stop]
+        v_seg = [samples[i] for i in range(start, stop)]
+        if span_total > 0:
+            seg_cols = max(1, round(columns * (t_seg[-1] - t_seg[0] or span_total) / span_total))
+        else:
+            seg_cols = columns
+        for i in m4_indices(t_seg, v_seg, seg_cols):
+            t_out.append(round(t_seg[i], 6))
+            v_out.append(v_seg[i])
+        if stop < n:
+            # find the next recorded value to anchor the gap break
+            nxt = stop
+            while nxt < n and samples[nxt] is None:
+                nxt += 1
+            if nxt < n:
+                t_out.append(round(times[nxt], 6))
+                v_out.append(None)
+    return {"t": t_out, "v": v_out}
+
+
+def build_levels(times: list[float], channels: list[dict[str, Any]], rows: int) -> list[dict[str, Any]]:
+    """Export-time pyramid levels, coarsest first. Empty for small recordings."""
+    if rows <= 2_000:
+        return []
+    columns_list = [M4_COARSE_COLUMNS]
+    while columns_list[-1] * 4 < rows and len(columns_list) < 3:
+        columns_list.append(columns_list[-1] * 4)
+    return [
+        {"columns": columns,
+         "channels": {ch["key"]: reduced_series(times, ch["samples"], columns) for ch in channels}}
+        for columns in columns_list
+    ]
+
+
+def view_payload(data: dict[str, Any]) -> dict[str, Any]:
+    """The JSON embedded in the review page: summaries, levels, integrity."""
+    payload = dict(data)
+    times = data["times"]
+    payload["summary"] = {ch["key"]: channel_summary(times, ch) for ch in data["channels"]}
+    payload["integrity"] = data.get("integrity") or {
+        "status": "unverified", "message": "Bundle integrity was not checked.", "files": [],
+    }
+    rows = len(times)
+    raw = rows <= RAW_EMBED_LIMIT
+    payload["raw_embedded"] = raw
+    payload["levels"] = build_levels(times, data["channels"], rows)
+    if not raw:
+        payload["times"] = []
+        payload["timestamps_us"] = []
+        payload["sequences"] = []
+        payload["gaps"] = []
+        payload["channels"] = [
+            {"key": ch["key"], "label": ch["label"], "unit": ch["unit"], "samples": []}
+            for ch in data["channels"]
+        ]
+    return payload
+
+
+def compare_payload(base: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
+    """Both runs aligned at t=0, reduced for overlay. The browser parses no files."""
+    runs = []
+    for run in (base, other):
+        rows = len(run["times"])
+        raw = rows <= 2_000
+        channels = {
+            ch["key"]: ({"t": [round(t, 6) for t in run["times"]], "v": list(ch["samples"])}
+                        if raw else reduced_series(run["times"], ch["samples"], M4_COARSE_COLUMNS))
+            for ch in run["channels"]
+        }
+        runs.append({
+            "title": run["title"],
+            "raw": raw,
+            "channels": channels,
+            "summary": {ch["key"]: channel_summary(run["times"], ch) for ch in run["channels"]},
+        })
+    return {"alignment": "t0", "runs": runs}
+
+
+def strip_location(data: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy with the recorded track and its attribution removed."""
+    stripped = dict(data)
+    stripped["track"] = None
+    stripped["track_attribution"] = "Location stripped"
+    stripped["artifacts"] = {**data["artifacts"], "track": "Removed (--strip-location)"}
+    stripped["warnings"] = [*data["warnings"], "Track coordinates were removed (--strip-location)."]
+    if "compare" in stripped:
+        stripped["compare"] = None
+    return stripped
+
+
 def render_view(data: dict[str, Any]) -> str:
     """Return the standalone review page with embedded data and a hash-based CSP."""
     template = TEMPLATE.read_text(encoding="utf-8")
@@ -416,7 +626,7 @@ def render_view(data: dict[str, Any]) -> str:
         raise ReviewError("the CSP meta element must be the first element in <head>")
 
     # Hash the final script and style text, after the data has been inserted.
-    page = template.replace(DATA_MARKER, embed_json(data))
+    page = template.replace(DATA_MARKER, embed_json(view_payload(data)))
     return page.replace(CSP_MARKER, content_security_policy(page))
 
 
@@ -758,7 +968,13 @@ def main(argv: list[str] | None = None) -> int:
     for command in (view, export, ingest):
         command.add_argument("input", type=Path, help="bundle directory, manifest.json or legacy CSV")
     view.add_argument("--output", type=Path, required=True)
+    view.add_argument("--compare", type=Path,
+                      help="second bundle to overlay, aligned at t=0 (parsed here, not in the browser)")
+    view.add_argument("--strip-location", action="store_true",
+                      help="remove the recorded track from the page before writing it")
     export.add_argument("--output", type=Path, required=True)
+    export.add_argument("--strip-location", action="store_true",
+                        help="remove the recorded track from the report artifacts")
     export.add_argument("--start", type=float, help="start of analysis window in elapsed seconds")
     export.add_argument("--end", type=float, help="end of analysis window in elapsed seconds")
     export.add_argument("--speed-unit", choices=UNIT_FACTORS, default="m/s")
@@ -770,6 +986,14 @@ def main(argv: list[str] | None = None) -> int:
     notices: list[str] = []
     try:
         data = load_bundle(args.input)
+        if getattr(args, "strip_location", False):
+            data = strip_location(data)
+        if getattr(args, "compare", None) is not None:
+            stage = "load comparison bundle"
+            other = load_bundle(args.compare)
+            if getattr(args, "strip_location", False):
+                other = strip_location(other)
+            data = dict(data, compare=compare_payload(data, other))
         if args.command == "import":
             stage = "save recording"
             destination = protected_destination(args.input, args.database)
