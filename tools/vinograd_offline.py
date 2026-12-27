@@ -605,23 +605,26 @@ def summarize(
     first, stop = bisect_left(times, start), bisect_right(times, end)
     metrics = []
     for channel in data["channels"]:
-        values = channel["samples"]
-        indices = [index for index in range(first, stop) if values[index] is not None]
+        # Index 0 of the window is record ``first``; index() finds the earliest extreme.
+        window = channel["samples"][first:stop]
+        present = [value for value in window if value is not None]
         unit = speed_unit if channel["key"] == "vertical_speed_mps" else channel["unit"]
         scale = UNIT_FACTORS[unit] if channel["key"] == "vertical_speed_mps" else 1
-        minimum = min(indices, key=values.__getitem__) if indices else None
-        maximum = max(indices, key=values.__getitem__) if indices else None
+        low = min(present) if present else None
+        high = max(present) if present else None
+        low_time = times[first + window.index(low)] if present else None
+        high_time = times[first + window.index(high)] if present else None
         metrics.append({
             "metric": channel["label"],
             "unit": unit,
-            "valid": len(indices),
-            "missing": stop - first - len(indices),
-            "min": values[minimum] * scale if minimum is not None else None,
-            "min_time_s": times[minimum] if minimum is not None else None,
-            "max": values[maximum] * scale if maximum is not None else None,
-            "max_time_s": times[maximum] if maximum is not None else None,
+            "valid": len(present),
+            "missing": len(window) - len(present),
+            "min": low * scale if low is not None else None,
+            "min_time_s": low_time,
+            "max": high * scale if high is not None else None,
+            "max_time_s": high_time,
             # A list, not a generator, lets fmean use len() instead of counting: same value, faster.
-            "mean": statistics.fmean([values[index] for index in indices]) * scale if indices else None,
+            "mean": statistics.fmean(present) * scale if present else None,
         })
     return start, end, stop - first, metrics
 
