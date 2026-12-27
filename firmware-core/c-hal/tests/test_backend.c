@@ -81,12 +81,75 @@ int main(void) {
     hal_backend_write(NULL, 0, &c); /* must not crash */
     hal_backend_safe(NULL);
 
+    /* Compile-time backend registry and fail-closed open. */
+#if VINOGRAD_HARDWARE
+    check(hal_backend_count() == 3, "hardware_build_has_three_backends");
+#else
+    check(hal_backend_count() == 1, "default_build_has_one_backend");
+    check(hal_backend_table()[0].kind == HAL_BACKEND_NULL, "default_backend_is_null");
+    cfg.kind = HAL_BACKEND_SERIAL;
+    b = hal_backend_open(&cfg, err, sizeof(err));
+    check(b == NULL && strstr(err, "no hardware backend compiled") != NULL,
+          "serial_refused_without_hardware_build");
+    cfg.kind = HAL_BACKEND_LINUX;
+    b = hal_backend_open(&cfg, err, sizeof(err));
+    check(b == NULL && strstr(err, "no hardware backend compiled") != NULL,
+          "linux_refused_without_hardware_build");
+#endif
+
+    /* Hard clamp constants are part of the safety contract. */
+    check(HAL_ACT_MAX_THROTTLE_PCT == 100.0, "clamp_max_throttle");
+    check(HAL_ACT_MAX_TVC_DEG == 15.0, "clamp_max_tvc");
+    check(HAL_ACT_MAX_FIN_DEG == 45.0, "clamp_max_fin");
+    check(HAL_ACT_MAX_THROTTLE_RATE_PCT_S == 150.0, "clamp_throttle_rate");
+    check(HAL_ACT_MAX_SERVO_RATE_DEG_S == 90.0, "clamp_servo_rate");
+    check(HAL_ACT_MAX_ON_TIME_S == 60.0, "clamp_max_on_time");
+    check(HAL_ACT_MAX_RUN_DURATION_S == 600.0, "clamp_max_run_duration");
+    check(HAL_ACT_WATCHDOG_TIMEOUT_S == 0.25, "watchdog_timeout");
+
+    /* Watchdog / dead-man: no kick for longer than the timeout cuts outputs. */
+    {
+        hal_actuator_state_t st;
+        hal_actuator_init(&st);
+        hal_actuator_cmd_t w;
+        memset(&w, 0, sizeof(w));
+        w.armed = 1; w.throttle_pct = 80.0; w.tvc_pitch_deg = 5.0; w.fin_roll_deg = 10.0;
+        hal_actuator_watchdog_kick(&st, 1.0);
+        for (int i = 0; i < 20; i++) hal_actuator_apply(&st, &w, 0.01);
+        check(st.applied.throttle_pct > 0.0, "watchdog_kicked_run_drives_throttle");
+        check(hal_actuator_watchdog_check(&st, 1.20) == 0, "watchdog_within_timeout_ok");
+        uint32_t wf = hal_actuator_watchdog_check(&st, 1.30);
+        check((wf & HAL_ACT_FAULT_WATCHDOG) != 0, "watchdog_trips_after_timeout");
+        check(st.applied.throttle_pct == 0.0 && st.applied.tvc_pitch_deg == 0.0 &&
+              st.applied.fin_roll_deg == 0.0, "watchdog_zeroes_outputs");
+    }
+
+    /* Max total on-time clamp: throttle is refused after 60 s. */
+    {
+        hal_actuator_state_t st;
+        hal_actuator_init(&st);
+        hal_actuator_cmd_t w;
+        memset(&w, 0, sizeof(w));
+        w.armed = 1; w.throttle_pct = 100.0;
+        uint32_t f = 0;
+        for (int i = 0; i < 61; i++) {
+            hal_actuator_cmd_t full = w;
+            /* request 1 s of full throttle; slew limits the first tick only */
+            f = hal_actuator_apply(&st, &full, 1.0);
+        }
+        check((f & HAL_ACT_FAULT_MAX_ON_TIME) != 0, "max_on_time_fault_set");
+        check(st.applied.throttle_pct == 0.0, "max_on_time_cuts_throttle");
+        check(st.throttle_on_time_s >= HAL_ACT_MAX_ON_TIME_S, "on_time_accumulated");
+    }
+
+#if VINOGRAD_HARDWARE
     /* Bad serial baud is rejected loudly, never silently defaulted. */
     cfg.kind = HAL_BACKEND_SERIAL;
     cfg.baud = 12345;
     snprintf(cfg.serial_device, sizeof(cfg.serial_device), "/dev/null");
     b = hal_backend_open(&cfg, err, sizeof(err));
     check(b == NULL && err[0] != '\0', "serial_bad_baud_rejected");
+#endif
 
     /* Poll on NULL / non-serial backend returns 0 and zeroes output. */
     hal_node_reading_t nr;
@@ -94,6 +157,7 @@ int main(void) {
     check(hal_backend_poll_node(NULL, &nr) == 0, "poll_null_returns_0");
     check(nr.valid == 0 && nr.rx_frames == 0, "poll_null_zeroes_out");
 
+#if VINOGRAD_HARDWARE
     /* PTY bidirectional serial test + ESP32 JSON RX parsing. */
     int master = posix_openpt(O_RDWR | O_NOCTTY);
     check(master >= 0, "pty_master_open");
@@ -199,6 +263,7 @@ int main(void) {
         }
         close(master);
     }
+#endif /* VINOGRAD_HARDWARE */
 
     if (failures == 0) {
         printf("{\"backend_test\":\"passed\"}\n");

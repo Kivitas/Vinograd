@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,8 +28,28 @@ MANIFEST = ROOT / "project-manifest.json"
 ENGINE = ROOT / "build" / "bin" / "sim-engine"
 
 # Skips tolerated by the check: test name -> condition under which it is expected.
+def _playwright_available() -> bool:
+    """True when node can launch Playwright's Chromium (browser E2E tests)."""
+    node = shutil.which("node")
+    if not node:
+        return False
+    try:
+        npm_root = subprocess.run([shutil.which("npm") or "npm", "root", "-g"],
+                                  capture_output=True, text=True, timeout=30).stdout.strip()
+        env = dict(os.environ)
+        env["NODE_PATH"] = os.pathsep.join(filter(None, [env.get("NODE_PATH"), npm_root]))
+        probe = subprocess.run(
+            [node, "-e", "require('playwright').chromium.launch().then(async b => { await b.close(); })"],
+            capture_output=True, text=True, timeout=60, env=env,
+        )
+        return probe.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+# Skips tolerated by the check: test name -> condition under which it is expected.
 ALLOWED_SKIPS = {
-    "test_hardware_output_is_not_gated_by_a_confirm": lambda: not ENGINE.exists(),
+    "test_browser_enforces_csp_and_draws_charts": lambda: not _playwright_available(),
 }
 
 

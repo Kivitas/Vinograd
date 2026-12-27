@@ -1,9 +1,9 @@
 # Guidance and actuator simulation
 
-**Experiment only.** This document describes a simulation. The actuator
-layer can drive real hardware (PWM/GPIO/serial backends, see
-[hardware](hardware.md)); that does not make the guidance law any more
-flight-worthy. See `LICENSE`.
+**Experiment only.** This document describes a simulation. The optional
+hardware build can drive real hardware (PWM/GPIO/serial backends, see
+[hardware](hardware.md) and [safety](safety.md)); that does not make the
+guidance law any more flight-worthy. See `LICENSE`.
 
 ## Layers and who may refuse whom
 
@@ -28,14 +28,10 @@ what the vehicle did.
 
 ## Arming
 
-There is no scenario permission. Whether arming needs the switch and/or
-nominal health is `InterlockPolicy` (`guidance.hpp`), set per scenario
-(`interlock_*` booleans, or `--interlocks full|none` in the console):
-
-- **full** (default): ARM switch held *and* `health.state == NOMINAL`.
-- **none**: neither — arms on the first control period. Intended for
-  headless bench/full-envelope runs; the abort button and actuator HAL
-  refusal still exist underneath.
+There is no scenario permission. Arming needs the ARM switch held *and*
+`health.state == NOMINAL`. `InterlockPolicy` (`guidance.hpp`) has one
+supported profile, `full`; `--interlocks none` was removed in 4.0.0 and
+exits with a tombstone message (see [safety](safety.md)).
 
 Under the full policy a missing condition leaves the vehicle on the pad
 with zero commands. There is no abort reason for a withheld switch: the
@@ -57,11 +53,10 @@ turn, not a validated 6-DOF trajectory.
 ## Abort and recovery
 
 Latched on: abort button, health SAFE/FAULT, geofence breach (default
-2 km), or over-g (default 12 g) — each rule can be switched off by the
-policy (`--interlocks none` switches all four off; the abort button
-remains). An abort sets throttle to 0, parachute to 100 %, and `abort=1`;
-the actuator HAL keeps the abort and parachute latched even if guidance
-later requests otherwise.
+2 km), or over-g (default 12 g). None of these rules can be switched off
+(see [safety](safety.md)). An abort sets throttle to 0, parachute to 100 %,
+and `abort=1`; the actuator HAL keeps the abort and parachute latched even
+if guidance later requests otherwise.
 
 ## Plant model boundaries (honest list)
 

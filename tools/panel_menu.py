@@ -397,12 +397,29 @@ def detect_serial_devices() -> list[str]:
     return found
 
 
+# Interlocks have exactly one supported value. The old persisted "none"
+# value and any other value load as "full" and log a warning naming the
+# source and the raw value.
+INTERLOCK_PROFILES = ("full",)
+
+
+def coerce_interlocks(raw: object, source: str, warnings: list[str] | None = None) -> str:
+    if raw == "full":
+        return "full"
+    message = f"W_CFG_INTERLOCKS_COERCED: {source}={raw!r} loaded as 'full'"
+    print(message, file=sys.stderr)
+    if warnings is not None:
+        warnings.append(message)
+    return "full"
+
+
 class Settings:
     def __init__(self):
         self.anchor = (43.7384, 7.4246)
         self.duration = 60.0
         self.guidance = True
-        self.interlocks = "full"
+        self.interlocks = INTERLOCK_PROFILES[0]
+        self.interlock_warnings: list[str] = []
         self.arm = False
         self.backend = "null"
         self.serial_device = "/dev/ttyUSB0"
@@ -425,8 +442,8 @@ class Settings:
             self.duration = float(d["duration"])
         if isinstance(d.get("guidance"), bool):
             self.guidance = d["guidance"]
-        if d.get("interlocks") in ("full", "none"):
-            self.interlocks = d["interlocks"]
+        if "interlocks" in d:
+            self.interlocks = coerce_interlocks(d.get("interlocks"), p, self.interlock_warnings)
         if isinstance(d.get("arm"), bool):
             self.arm = d["arm"]
         if d.get("backend") in BACKENDS:
@@ -444,7 +461,7 @@ class Settings:
             "anchor": [self.anchor[0], self.anchor[1]],
             "duration": self.duration,
             "guidance": self.guidance,
-            "interlocks": self.interlocks,
+            "interlocks": INTERLOCK_PROFILES[0],
             "arm": self.arm,
             "backend": self.backend,
             "serial_device": self.serial_device,
@@ -877,7 +894,7 @@ class App:
                 f"Anchor {s.anchor[0]:.3f},{s.anchor[1]:.3f}",
                 f"Duration {int(s.duration)}s",
                 f"Guidance {'on' if s.guidance else 'off'}",
-                f"Interlocks {s.interlocks}",
+                "Interlocks full",
                 f"ARM switch {'held' if s.arm else 'off'}",
                 f"Output {s.backend}",
                 "RUN MISSION",
@@ -907,7 +924,8 @@ class App:
             elif pick == 2:
                 s.guidance = not s.guidance
             elif pick == 3:
-                s.interlocks = "none" if s.interlocks == "full" else "full"
+                # Interlock profile is fixed at full; the toggle was removed in 4.0.0.
+                self.ui.message(["Interlocks full", "Cannot be disabled", "See docs/safety.md"])
             elif pick == 4:
                 s.arm = not s.arm
             elif pick == 5:
@@ -927,10 +945,10 @@ class App:
         s = self.s
         args = ap.Namespace(
             anchor=f"{s.anchor[0]},{s.anchor[1]}", city=None, duration=s.duration, seed=42,
-            name=s.name, guidance=s.guidance, arm=s.arm, interlocks=s.interlocks,
+            name=s.name, guidance=s.guidance, arm=s.arm, interlocks="full",
             backend=s.backend, hardware_config=s.hardware_config if s.backend != "null" else None,
             serial_device=s.serial_device if s.backend == "serial" else None, baud=None,
-            allow_arming=True)
+            hardware=False, ack="", allow_arming=True)
         self.ui.message(["Running mission", f"{int(s.duration)}s sim", "please wait..."], wait=False)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

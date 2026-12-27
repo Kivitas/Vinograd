@@ -22,6 +22,12 @@ INCLUDES := -Ifirmware-core/c-hal/include -Isimulation/cpp-engine/include
 CFLAGS   := -std=c11 -O2 -Wall -Wextra -Werror $(INCLUDES)
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Werror $(INCLUDES)
 
+# Hardware output (serial/sysfs) is NOT compiled by default. Tests that need
+# it build with -DVINOGRAD_HARDWARE=1 into build/hardware/ (see target
+# hardware-test). docs/safety.md explains the gate.
+HWDIR     := build/hardware
+HWFLAG    := -DVINOGRAD_HARDWARE=1
+
 BIN       := build/bin
 CARGO_DIR := $(CURDIR)/build/cargo
 HAL_SRC   := firmware-core/c-hal/src/sensors.c firmware-core/c-hal/src/health.c \
@@ -32,8 +38,8 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check offline-demo offline-test offline-bench linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint bundle-schemas
-all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/test_linux_backend $(BIN)/rust-guard \
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check hardware-build hardware-test offline-demo offline-test offline-bench linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint bundle-schemas
+all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
 
@@ -61,9 +67,28 @@ $(BIN)/test_backend: firmware-core/c-hal/tests/test_backend.c $(HAL_SRC)
 	@mkdir -p $(BIN)
 	$(CC) $(CFLAGS) firmware-core/c-hal/tests/test_backend.c $(HAL_SRC) -lm -o $@
 
-$(BIN)/test_linux_backend: firmware-core/c-hal/tests/test_linux_backend.c $(HAL_SRC)
-	@mkdir -p $(BIN)
-	$(CC) $(CFLAGS) firmware-core/c-hal/tests/test_linux_backend.c $(HAL_SRC) -lm -o $@
+# Hardware-output build (opt-in; never part of `make`, CI artifacts or Docker).
+$(HWDIR)/sim-engine: $(ENGINE_SRC) $(HAL_SRC) firmware-core/c-hal/include/telemetry_fields.h
+	@mkdir -p $(HWDIR)
+	$(CXX) $(CXXFLAGS) $(HWFLAG) $(ENGINE_SRC) $(HAL_SRC) -lm -o $@
+
+$(HWDIR)/test_backend: firmware-core/c-hal/tests/test_backend.c $(HAL_SRC)
+	@mkdir -p $(HWDIR)
+	$(CC) $(CFLAGS) $(HWFLAG) firmware-core/c-hal/tests/test_backend.c $(HAL_SRC) -lm -o $@
+
+$(HWDIR)/test_linux_backend: firmware-core/c-hal/tests/test_linux_backend.c $(HAL_SRC)
+	@mkdir -p $(HWDIR)
+	$(CC) $(CFLAGS) $(HWFLAG) firmware-core/c-hal/tests/test_linux_backend.c $(HAL_SRC) -lm -o $@
+
+hardware-build: $(HWDIR)/sim-engine $(HWDIR)/test_backend $(HWDIR)/test_linux_backend
+
+# Compiles the serial and sysfs backends in a separate, non-default build and
+# tests them against an in-memory fake transport (PTY + fake sysfs tree).
+hardware-test: hardware-build
+	./$(HWDIR)/test_backend
+	./$(HWDIR)/test_linux_backend
+	./$(HWDIR)/sim-engine selftest
+	@echo "HARDWARE BUILD TESTS PASSED"
 
 # ---- Rust ----
 $(BIN)/rust-guard: firmware-core/rust-guard/src/*.rs firmware-core/rust-guard/Cargo.toml
@@ -116,7 +141,6 @@ schema-check:
 test: all schema-check
 	./build/bin/test_sensors
 	./build/bin/test_backend
-	./build/bin/test_linux_backend
 	./build/bin/sim-engine selftest
 	CARGO_TARGET_DIR=$(CARGO_DIR) cargo test --quiet --manifest-path firmware-core/rust-guard/Cargo.toml
 	./build/bin/rust-guard selftest
@@ -174,7 +198,7 @@ SAN_DIR   := build/sanitize
 SAN_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g -O1
 SAN_ENV   := ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
              LSAN_OPTIONS=suppressions=$(CURDIR)/tests/sanitize/lsan.supp
-SAN_TESTS := test_sensors test_backend test_linux_backend
+SAN_TESTS := test_sensors test_backend
 
 sanitize: firmware-core/c-hal/include/telemetry_fields.h
 	@if [ "$$(uname -s)" != "Linux" ]; then echo "sanitize: Linux only (LeakSanitizer)"; exit 1; fi
@@ -212,10 +236,11 @@ facts-check: all
 audit-deps:
 	bash tests/dependency_audit.sh
 
+# Default build: verifies the boundary (null backend only) and the BSP file.
 hardware-check:
 	python3 tools/hardware_check.py
 	./build/bin/test_backend
-	./build/bin/test_linux_backend
+	python3 -m unittest tests.test_safety_hardening -v
 
 clean:
 	rm -rf build

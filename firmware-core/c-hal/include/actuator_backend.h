@@ -37,6 +37,24 @@ typedef enum {
     HAL_BACKEND_LINUX = 2
 } hal_backend_kind_t;
 
+/* Fail closed at compile time. The default build compiles only the NULL
+ * backend (HAL_BACKEND_HARDWARE_COMPILED == 0). Serial and Linux outputs
+ * need -DVINOGRAD_HARDWARE=1 (Makefile: VINOGRAD_HARDWARE=1). */
+#ifndef VINOGRAD_HARDWARE
+#define VINOGRAD_HARDWARE 0
+#endif
+#define HAL_BACKEND_HARDWARE_COMPILED (VINOGRAD_HARDWARE ? 1 : 0)
+
+typedef struct {
+    hal_backend_kind_t kind;
+    const char *name;
+} hal_backend_entry_t;
+
+/* The compile-time backend table. Count is 1 (null only) in the default
+ * build and 3 in the hardware build; a unit test asserts the count. */
+size_t hal_backend_count(void);
+const hal_backend_entry_t *hal_backend_table(void);
+
 /* Flat board-support configuration. Mirrors config/hardware.json. */
 typedef struct {
     hal_backend_kind_t kind;

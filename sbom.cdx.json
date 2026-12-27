@@ -9,7 +9,7 @@
         {
           "type": "application",
           "name": "generate_sbom.py",
-          "version": "3.1.0"
+          "version": "4.0.0"
         }
       ]
     },
@@ -17,7 +17,7 @@
       "type": "application",
       "bom-ref": "vinograd",
       "name": "vinograd",
-      "version": "3.1.0",
+      "version": "4.0.0",
       "description": "Covers Rust, Go, JavaScript and Python dependencies. C and C++ sources are listed by file with a SHA-256. Docker base images are listed by digest."
     }
   },
@@ -96,35 +96,35 @@
       "type": "application",
       "bom-ref": "local:c-hal",
       "name": "c-hal (simulated sensors)",
-      "version": "3.1.0",
+      "version": "4.0.0",
       "description": "C11, libc/libm only"
     },
     {
       "type": "application",
       "bom-ref": "local:sim-engine",
       "name": "sim-engine (C++ twin)",
-      "version": "3.1.0",
+      "version": "4.0.0",
       "description": "C++17 stdlib/libm only"
     },
     {
       "type": "application",
       "bom-ref": "local:go-orchestrator",
       "name": "go-orchestrator",
-      "version": "3.1.0",
+      "version": "4.0.0",
       "description": "Go standard library only"
     },
     {
       "type": "application",
       "bom-ref": "local:java-supervisory",
       "name": "java TelemetryMonitor",
-      "version": "3.1.0",
+      "version": "4.0.0",
       "description": "JDK standard library only"
     },
     {
       "type": "application",
       "bom-ref": "local:python-tools",
       "name": "python scenario/ai/recorder tools",
-      "version": "3.1.0",
+      "version": "4.0.0",
       "description": "Python >=3.11; standard library only at run time"
     },
     {
@@ -134,7 +134,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "5f71ed9061823fb1a6e6a0119d333459b484a5f11dede3a20c17340660ef9c1b"
+          "content": "7110f4edd20ea929cde52bc7acc00fa748f00c37fa2910e7a27fbc79b3025290"
         }
       ]
     },
@@ -156,7 +156,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "081d2c41ca90bf21798f0f17bc5a831d927934f299f7be5de90dfc53f91e6000"
+          "content": "f84e5228e28860101a195b1825cb0cfb4e44bf22b287a1aef873497c37a56811"
         }
       ]
     },
@@ -200,7 +200,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "12bdc0b14d82cf8a4024a156d2ed702d64ce1d40766c975ea91e5336233e629c"
+          "content": "8ca5eb4eb441f10cc1c9b0539cf0c1505762654840bcf4970e86dae6fef28d9f"
         }
       ]
     },
@@ -211,7 +211,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "1744d93d4d3f57b808f076f4fdf42961375f9eb6e0f1480246fb6e586f66a5d2"
+          "content": "c3f063c035a707266de3094c23d7f08e46a1b8a0a61794e415a86931e3609897"
         }
       ]
     },
@@ -266,7 +266,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7ee95dd4234617ddb525b2c336f12109f05ff24d8ab3ac3f2d6acde95b0642e9"
+          "content": "69af80381fa5a5c9d8cf053dd1ae744974bb77b4cdb8aacbd29969d2901902f2"
         }
       ]
     },
@@ -365,7 +365,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "23e51b0896ea5038622560dbc9e0cc5ddb7d437e8f1ef02b22c8715e2d0ae501"
+          "content": "f3ff030e5c843d08e5b3a3cf05750e7b6a46dd1a7a5015839dc5ed0ba8b1e29f"
         }
       ]
     },
@@ -376,7 +376,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "91f10dc96e8fb44249b5c284129f3682058bb04b166e80ee4966e6f34ac4f455"
+          "content": "b4795b6e914a6b4312120be200f8633af771cdbcdd30528b96ff48b476fbeadc"
         }
       ]
     },

@@ -6,7 +6,7 @@ This describes what `tools/vinograd_offline.py` accepts and produces.
 
 | Axis | Where | Current | Changes when |
 |---|---|---|---|
-| Application version | `VERSION` | 3.1.0 | Any release (SemVer) |
+| Application version | `VERSION` | 4.0.0 | Any release (SemVer) |
 | Telemetry schema | `SCHEMA_VERSION`, `schemas/telemetry.fields.json` | 4.0 | A reader has to treat telemetry differently |
 | Bundle format | `version` in `manifest.json` | 1 | The manifest layout changes |
 
@@ -20,6 +20,12 @@ bundles do not carry it.
 |---|---|---|---|---|
 | 3.0.0 | 1 | 4.0 | Unversioned telemetry CSV | 4.0 |
 | 3.1.0 | 1 | 4.0 | Unversioned telemetry CSV | 4.0 |
+| 4.0.0 | 1 | 4.0 | Unversioned telemetry CSV | 4.0 |
+
+The 4.0.0 release removes `--interlocks none` and adds safety controls; it
+does not change the bundle format, the telemetry schema, or the files the
+reader accepts. The compatibility matrix has the same shape as 3.1.0 on
+purpose.
 
 - A bundle that declares any other schema, including 3.0, or none at all, is
   rejected. No conversion tool exists.

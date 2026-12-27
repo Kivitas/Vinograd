@@ -270,19 +270,19 @@ class TestLogic(unittest.TestCase):
     @unittest.skipUnless(os.path.exists(os.path.join(ROOT, "build", "bin", "sim-engine")),
                          "needs the compiled C++ engine build/bin/sim-engine (it runs a real mission): "
                          "run `make build/bin/sim-engine` or `make` first")
-    def test_hardware_output_is_not_gated_by_a_confirm(self):
-        # Map>Bundled world, Mission>Output=serial, RUN. No confirm may appear;
-        # with no device attached the run fails honestly and says why.
+    def test_hardware_output_from_panel_fails_closed_without_opt_in(self):
+        # Map>Bundled world, Mission>Output=serial, RUN. The panel does not
+        # grant the hardware opt-in, so the run fails closed and says why.
         keys = "S" "DDS" "S" "DS" "DDDDDS" "DS" "DS" "S"
         disp = panel_menu.PlainDisplay(40, 8, out=io.StringIO())
         ui = panel_menu.UI(disp, panel_menu.ScriptKeys(keys))
         with contextlib.suppress(panel_menu.Quit):
             panel_menu.App(ui, offline=True, persist=False).main()
         text = "\n".join("\n".join(f) for f in disp.frames)
-        self.assertNotIn("Run anyway", text)
-        self.assertNotIn("Cancel", text)
-        self.assertIn("HW OUT: serial", text)
         self.assertIn("Result", text)
+        self.assertIn("FAILED rc=2", text)
+        self.assertIn("hardware output requires", text)
+        self.assertIn("docs/safety.md", text)
 
     def test_settings_persist_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -290,7 +290,6 @@ class TestLogic(unittest.TestCase):
             s1 = panel_menu.Settings()
             s1.anchor = (64.1466, -21.9426)
             s1.duration = 300.0
-            s1.interlocks = "none"
             s1.backend = "serial"
             s1.serial_device = "/dev/ttyACM0"
             s1.map_label = "Iceland"
@@ -299,10 +298,28 @@ class TestLogic(unittest.TestCase):
             s2.load(st)
             self.assertEqual(s2.anchor, (64.1466, -21.9426))
             self.assertEqual(s2.duration, 300.0)
-            self.assertEqual(s2.interlocks, "none")
+            self.assertEqual(s2.interlocks, "full")
             self.assertEqual(s2.backend, "serial")
             self.assertEqual(s2.serial_device, "/dev/ttyACM0")
             self.assertEqual(s2.map_label, "Iceland")
+
+    def test_stored_interlocks_none_loads_as_full_and_warns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            st = os.path.join(tmp, "panel_settings.json")
+            with open(st, "w", encoding="utf-8") as fh:
+                json.dump({"interlocks": "none"}, fh)
+            s2 = panel_menu.Settings()
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                s2.load(st)
+            self.assertEqual(s2.interlocks, "full")
+            self.assertIn("W_CFG_INTERLOCKS_COERCED", err.getvalue())
+            self.assertIn("'none'", err.getvalue())
+            self.assertEqual(len(s2.interlock_warnings), 1)
+            # Saving writes the only supported value back.
+            s2.save(st)
+            with open(st, encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["interlocks"], "full")
 
     def test_gpio_auto_reads_panel_json(self):
         pins = panel_menu.parse_gpio("auto")

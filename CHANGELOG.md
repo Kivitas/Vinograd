@@ -4,16 +4,69 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [4.0.0] - 2026-12-27
 
-Version 3.1.0. See [UPGRADING.md](UPGRADING.md) for the steps.
+See [UPGRADING.md](UPGRADING.md) for the steps.
+
+### Removed
+
+- **`--interlocks none` is gone.** Software interlocks are always `full`; no
+  CLI flag, panel setting, scenario field or config file can disable them.
+  Any script that passes `--interlocks none` now exits with code 2 and a
+  tombstone message that names `docs/safety.md`. The panel no longer has the
+  toggle, and a stored `"none"` loads as `"full"` with a
+  `W_CFG_INTERLOCKS_COERCED` warning. **What breaks:** headless runs that
+  relied on arming without the ARM switch. **Do this instead:** pass `--arm`
+  (or hold the ARM switch) and use `--backend null` for simulation-only runs.
+- Hardware output (serial and Linux sysfs) is no longer compiled into the
+  default build. See "Changed".
+
+### Added
+
+- `docs/safety.md` and `docs/threat-model.md`: the control list, the
+  remaining risks, and why `--interlocks none` was removed.
+- Dead-man watchdog (`HAL_ACT_WATCHDOG_TIMEOUT_S` 0.25 s), hard clamp
+  constants, a maximum total on-time (60 s) and a maximum hardware run
+  duration (600 s), each with tests.
+- `--hardware` runtime opt-in and `--ack "I have read docs/safety.md"` at an
+  interactive TTY for non-null backends, independent of `--realtime`.
+- `make hardware-build` / `make hardware-test`: the opt-in hardware build is
+  compiled and tested in CI against a PTY and a fake sysfs tree.
+- `offline view --compare`, `--strip-location` for `view` and `export`,
+  export-time downsampling levels, text summaries, data tables, layouts,
+  search/jump, deep links, a data-quality panel, and bundle checksum
+  verification with an "Unverified" banner.
+- `docs/offline/privacy.md` and `docs/offline/accessibility.md`.
+- AEAD envelope (`chacha20poly1305`) with RFC 8439 known-answer tests and an
+  authenticated format version byte; the old CTR+HMAC format stays readable
+  as deprecated version 0.
+- `cargo deny` configuration and CI jobs for hardware build, fuzzing,
+  MCAP/Parquet extras and benchmarks.
+
+### Changed
+
+- The default `make` target, Docker image and release artifacts contain only
+  the `null` actuator backend. Serial/sysfs output needs
+  `VINOGRAD_HARDWARE=1` / `make hardware-build`.
+- README leads with offline review and simulation-only use; hardware output
+  is an appendix with the safety notice.
+- `sim-engine` exits 78 (`EX_CONFIG`) with "no hardware backend compiled"
+  when a non-null backend is requested from the default build.
+- `VERSION` is 4.0.0; Python minimum is 3.11.
+
+### Fixed
+
+- `project-manifest.json`, README, `docs/hardware.md` and `docs/security.md`
+  agree on which outputs exist and in which build.
+- The SQLite connection leak and the skipped Python test.
+
+## [3.1.0] - 2026-12-27
 
 ### Added
 
 - `VERSION` and `SCHEMA_VERSION` files, and `make facts` / `make facts-check` to
   regenerate and verify versions and test counts (`docs/generated/facts.md`)
-- `pyproject.toml` with ruff, mypy, pytest and coverage settings; `make lint` and
-  `make py-test`
+- `pyproject.toml` with ruff, mypy, pytest and coverage settings; `make lint` and `make py-test`
 - Offline bundle format and compatibility matrix (`docs/offline/bundle-format.md`)
 - Community files (SECURITY, CONTRIBUTING, CODE_OF_CONDUCT), Dependabot and
   pre-commit configuration
@@ -34,8 +87,3 @@ Version 3.1.0. See [UPGRADING.md](UPGRADING.md) for the steps.
 - SQLite connections left open by the panel menu, CLI map queries and tests
 - `project-manifest.json` reports telemetry schema 4.0 instead of 3.0, and
   current test counts
-
-### Removed
-
-- Nothing. Removal of the `--interlocks none` option is planned (plan.md §2) and
-  not yet implemented

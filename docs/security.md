@@ -11,6 +11,9 @@
 | Operational actions | RBAC matrix + JSONL audit log (Java) |
 | Supply chain | SBOM, zero-Rust-crate policy, pinned npm lock, dependency audit |
 | Secrets | none in the tree; keys generated with `keygen` (0600) or supplied by path |
+| Physical actuator output | not compiled in the default build; opt-in hardware build needs `--hardware --ack` at a TTY and full interlocks (see [safety](safety.md)) |
+| Offline bundle integrity | optional `files` SHA-256 map in `manifest.json`; the viewer shows an "Unverified" banner when checksums are absent or do not match (see [threat model](threat-model.md)) |
+| Review location privacy | demo bundles use synthetic coordinates; `view --strip-location` removes the track (see [privacy](offline/privacy.md)) |
 
 ## 2. Cryptographic construction
 
