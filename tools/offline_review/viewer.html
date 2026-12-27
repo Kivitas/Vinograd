@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en">
 <head>
+<meta http-equiv="Content-Security-Policy" content="__VINOGRAD_CSP__">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Vinograd / Offline review</title>
 <style>
 :root {
@@ -1003,7 +1003,9 @@ const observer = new ResizeObserver(() => {
 observer.observe($("phase-strip"));
 if (hasTrack) observer.observe(mapCanvas);
 setSelection(allStart, allEnd);
+// Test and benchmark hooks: charts have been drawn to their canvases, then the first frame is presented.
 performance.mark("offline-first-plot");
+requestAnimationFrame(() => requestAnimationFrame(() => performance.mark("offline-first-frame")));
 </script>
 </body>
 </html>

@@ -4,13 +4,16 @@
 from __future__ import annotations
 
 import argparse
+import base64
 from bisect import bisect_left, bisect_right
 import csv
 import hashlib
+from html.parser import HTMLParser
 import json
 import math
 import os
 from pathlib import Path
+import re
 import sqlite3
 import statistics
 import sys
@@ -316,17 +319,89 @@ def protected_destination(source: Path, destination: Path) -> Path:
     return target
 
 
-def write_view(data: dict, output: Path) -> None:
+CSP_MARKER = "__VINOGRAD_CSP__"
+DATA_MARKER = "__VINOGRAD_DATA__"
+SCRIPT_BLOCK = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.IGNORECASE | re.DOTALL)
+STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style\s*>", re.IGNORECASE | re.DOTALL)
+DATA_BLOCK_TYPE = re.compile(r"""\stype\s*=\s*["']?application/json["']?""", re.IGNORECASE)
+
+
+def embed_json(data: object) -> str:
+    """Serialize data for a <script type="application/json"> block.
+
+    Escaping every <, > and & keeps </script, <!-- and --> sequences out of the block, so
+    bundle-derived text cannot end the data element or change how the HTML parser reads it.
+    """
+    text = json.dumps(data, allow_nan=False, separators=(",", ":"))
+    return text.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
+
+
+def csp_hash(text: str) -> str:
+    digest = hashlib.sha256(text.encode("utf-8")).digest()
+    return "'sha256-" + base64.b64encode(digest).decode("ascii") + "'"
+
+
+class _MarkupAudit(HTMLParser):
+    """Collect start-tag names and attributes outside script and style text."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tags: list[tuple[str, list[tuple[str, str | None]]]] = []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, attrs))
+
+    handle_startendtag = handle_starttag
+
+
+def content_security_policy(page: str) -> str:
+    """Build a hash-based policy for the inline script and style text in the assembled page."""
+    scripts = [body for attrs, body in SCRIPT_BLOCK.findall(page) if not DATA_BLOCK_TYPE.search(attrs)]
+    styles = STYLE_BLOCK.findall(page)
+    if not scripts or not styles:
+        raise ReviewError("viewer template must contain an inline script and style")
+    return "; ".join([
+        "default-src 'none'",
+        "script-src " + " ".join(dict.fromkeys(map(csp_hash, scripts))),
+        "style-src " + " ".join(dict.fromkeys(map(csp_hash, styles))),
+        "img-src data:",
+        "font-src data:",
+        "connect-src 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+    ])
+
+
+def render_view(data: dict) -> str:
+    """Return the standalone review page with embedded data and a hash-based CSP."""
     template = TEMPLATE.read_text(encoding="utf-8")
-    marker = "__VINOGRAD_DATA__"
-    if template.count(marker) != 1:
-        raise ReviewError("viewer template must have exactly one recording placeholder")
-    escaped = json.dumps(data, allow_nan=False, separators=(",", ":"))
-    escaped = escaped.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
+    for marker in (DATA_MARKER, CSP_MARKER):
+        if template.count(marker) != 1:
+            raise ReviewError(f"viewer template must have exactly one {marker} placeholder")
+    audit = _MarkupAudit()
+    audit.feed(template)
+    audit.close()
+    for tag, attrs in audit.tags:
+        for name, _ in attrs:
+            if name.startswith("on") or name == "style":
+                raise ReviewError(f"viewer template has an inline {name} attribute on <{tag}>; "
+                                  "use addEventListener or a class so the CSP can stay hash-based")
+    csp_meta = ("meta", [("http-equiv", "Content-Security-Policy"), ("content", CSP_MARKER)])
+    if [tag for tag, _ in audit.tags[:2]] != ["html", "head"] or audit.tags[2:3] != [csp_meta]:
+        raise ReviewError("the CSP meta element must be the first element in <head>")
+
+    # Hash the final script and style text, after the data has been inserted.
+    page = template.replace(DATA_MARKER, embed_json(data))
+    return page.replace(CSP_MARKER, content_security_policy(page))
+
+
+def write_view(data: dict, output: Path) -> None:
+    page = render_view(data).encode("utf-8")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as stage:
         draft = Path(stage) / output.name
-        draft.write_text(template.replace(marker, escaped), encoding="utf-8")
+        # Write bytes so no newline translation can change the hashed script text.
+        draft.write_bytes(page)
         draft.replace(output)
 
 

@@ -1,20 +1,130 @@
 """Release checks for the file-only telemetry reviewer."""
 
+import base64
 import csv
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
+from html.parser import HTMLParser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 import json
+import os
 from pathlib import Path
+import re
+import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import vinograd_offline as review
+
+MALICIOUS_TITLE = "</script><script>alert(1)</script>"
+MALICIOUS_LABEL = "<!--<script>alert(2)//"
+MALICIOUS_NOTE = "<img src=x onerror=alert(3)> & --> ]]>"
+DEMO_BUDGET_BYTES = 2_000_000
+SCRIPT_BLOCK = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.IGNORECASE | re.DOTALL)
+STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style\s*>", re.IGNORECASE | re.DOTALL)
+
+
+def sha256_source(text):
+    return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode() + "'"
+
+
+class StartTags(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags = []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+
+def start_tags(html):
+    parser = StartTags()
+    parser.feed(html)
+    parser.close()
+    return parser.tags
+
+
+def csp_directives(html):
+    head = start_tags(html)[2]
+    policy = head[1]["content"]
+    return head, {
+        directive.split()[0]: directive.split()[1:]
+        for directive in (part.strip() for part in policy.split(";")) if directive
+    }
+
+
+def node_playwright():
+    """Return (node, env) when Node can load Playwright and launch its Chromium, else None."""
+    node = shutil.which("node")
+    if not node:
+        return None
+    env = dict(os.environ)
+    npm = shutil.which("npm")
+    if npm:
+        root = subprocess.run([npm, "root", "-g"], capture_output=True, text=True, timeout=30).stdout.strip()
+        env["NODE_PATH"] = os.pathsep.join(filter(None, [env.get("NODE_PATH"), root]))
+    probe = subprocess.run(
+        [node, "-e", "require('playwright').chromium.launch().then(b => b.close())"],
+        capture_output=True, text=True, timeout=60, env=env, check=False,
+    )
+    return (node, env) if probe.returncode == 0 else None
+
+
+BROWSER_CHECK = r"""
+const { chromium } = require("playwright");
+const [page, probeUrl] = process.argv.slice(1);
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage();
+    const pageErrors = [];
+    tab.on("pageerror", error => pageErrors.push(String(error)));
+    await tab.addInitScript(() => {
+      window.__violations = [];
+      window.__alerts = 0;
+      window.alert = () => { window.__alerts++; };
+      document.addEventListener("securitypolicyviolation",
+        event => window.__violations.push(event.violatedDirective + " " + event.blockedURI));
+    });
+    await tab.goto("file://" + page);
+    await tab.waitForFunction(() => performance.getEntriesByName("offline-first-frame").length > 0,
+      null, { timeout: 30000 });
+    const loaded = await tab.evaluate(() => {
+      const chart = document.querySelector("#chart-list canvas");
+      const { data } = chart.getContext("2d").getImageData(0, 0, chart.width, chart.height);
+      let traced = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        // The trace colour is mint (#a7e8be); the chart background is transparent.
+        if (data[i + 3] > 0 && data[i + 1] > 180 && data[i] < 200) traced++;
+      }
+      return {
+        violations: [...window.__violations],
+        alerts: window.__alerts,
+        scripts: document.scripts.length,
+        title: document.getElementById("review-title").textContent,
+        firstPlot: performance.getEntriesByName("offline-first-plot").length,
+        traced,
+      };
+    });
+    const fetchResult = await tab.evaluate(async url => {
+      try { await fetch(url); return "allowed"; } catch (error) { return "blocked: " + error.name; }
+    }, probeUrl);
+    await tab.waitForFunction(() => window.__violations.length > 0, null, { timeout: 5000 }).catch(() => {});
+    const after = await tab.evaluate(() => [...window.__violations]);
+    console.log(JSON.stringify({ ...loaded, fetchResult, violationsAfterFetch: after, pageErrors }));
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exit(1); });
+"""
 
 
 class OfflineReviewTest(unittest.TestCase):
@@ -155,6 +265,125 @@ class OfflineReviewTest(unittest.TestCase):
         self.assertNotIn("__VINOGRAD_DATA__", html)
         self.assertNotIn("<day one>", html)
         self.assertEqual(before, {file.name: file.read_bytes() for file in self.recording.iterdir()})
+
+    def write_malicious_bundle(self):
+        self.manifest["title"] = MALICIOUS_TITLE
+        self.manifest["provenance"] = MALICIOUS_LABEL
+        self.write_manifest()
+        self.write_json("events.json", [{"timestamp_us": 2_000_000, "label": MALICIOUS_LABEL}])
+        self.write_json("status.json", [
+            {"timestamp_us": 1_000_000, "source": MALICIOUS_TITLE, "status": "Available", "note": MALICIOUS_NOTE},
+        ])
+
+    def test_csp_meta_is_first_in_head_and_hashes_match_inline_code(self):
+        html = review.render_view(review.load_bundle(self.recording))
+        tags = start_tags(html)
+        self.assertEqual([tag for tag, _ in tags[:2]], ["html", "head"])
+        head, policy = csp_directives(html)
+        self.assertEqual(head[0], "meta")
+        self.assertEqual(head[1]["http-equiv"], "Content-Security-Policy")
+
+        scripts = [body for attrs, body in SCRIPT_BLOCK.findall(html) if "application/json" not in attrs]
+        styles = STYLE_BLOCK.findall(html)
+        self.assertEqual((len(scripts), len(styles)), (1, 1))
+        self.assertEqual(policy["script-src"], [sha256_source(scripts[0])])
+        self.assertEqual(policy["style-src"], [sha256_source(styles[0])])
+        self.assertEqual(policy["default-src"], ["'none'"])
+        self.assertEqual(policy["connect-src"], ["'none'"])
+        self.assertEqual(policy["base-uri"], ["'none'"])
+        self.assertEqual(policy["form-action"], ["'none'"])
+        self.assertEqual(policy["img-src"], ["data:"])
+        self.assertEqual(policy["font-src"], ["data:"])
+        self.assertNotIn("unsafe-inline", head[1]["content"])
+        self.assertNotIn("'self'", head[1]["content"])
+
+        # The policy is computed from the written page, so a written file must agree too.
+        destination = self.root / "review.html"
+        self.assertEqual(self.cli("view", str(self.recording), "--output", str(destination))[0], 0)
+        self.assertEqual(destination.read_bytes(), html.encode("utf-8"))
+
+    def test_output_has_no_inline_event_handler_or_style_attributes(self):
+        html = review.render_view(review.load_bundle(self.recording))
+        self.assertIsNone(re.search(r"\son[a-z]+=", html))
+        self.assertIsNone(re.search(r"\sstyle=", html))
+        for tag, attrs in start_tags(html):
+            self.assertFalse([name for name in attrs if name.startswith("on") or name == "style"], tag)
+
+    def test_template_with_inline_handler_is_rejected(self):
+        template = review.TEMPLATE.read_text(encoding="utf-8")
+        for injected in ('<button type="button" onclick="go()">', '<p style="color: red">'):
+            broken = self.root / "viewer.html"
+            broken.write_text(template.replace("<main>", "<main>" + injected, 1), encoding="utf-8")
+            with patch.object(review, "TEMPLATE", broken), self.assertRaises(review.ReviewError):
+                review.render_view(review.load_bundle(self.recording))
+
+    def test_malicious_bundle_strings_stay_inert(self):
+        self.write_malicious_bundle()
+        data = review.load_bundle(self.recording)
+        html = review.render_view(data)
+        self.assertEqual(html.lower().count("<script"), 2)
+        self.assertEqual(html.lower().count("</script"), 2)
+        self.assertNotIn(MALICIOUS_TITLE, html)
+        self.assertNotIn("<!--", html)
+        self.assertNotIn("<img", html)
+        blocks = SCRIPT_BLOCK.findall(html)
+        embedded = json.loads(next(body for attrs, body in blocks if "application/json" in attrs))
+        self.assertEqual(embedded["title"], MALICIOUS_TITLE)
+        self.assertEqual(embedded["events"][0]["label"], MALICIOUS_LABEL)
+        self.assertEqual(embedded["status"][0]["note"], MALICIOUS_NOTE)
+        # The executable script is the template's own, so its hash does not depend on the data.
+        self.assertEqual(csp_directives(html)[1]["script-src"],
+                         csp_directives(review.render_view(review.load_bundle(self.telemetry)))[1]["script-src"])
+
+    def test_demo_page_fits_size_budget(self):
+        html = review.render_view(review.load_bundle(ROOT / "examples" / "offline"))
+        self.assertLessEqual(len(html.encode("utf-8")), DEMO_BUDGET_BYTES)
+
+    def test_browser_enforces_csp_and_draws_charts(self):
+        runtime = node_playwright()
+        if runtime is None:
+            self.skipTest("Node with the playwright package and its Chromium is not available")
+        node, env = runtime
+        self.write_malicious_bundle()
+        page = self.root / "review.html"
+        self.assertEqual(self.cli("view", str(self.recording), "--output", str(page))[0], 0)
+
+        requests = []
+
+        class Probe(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.path)
+                self.send_response(200)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Probe)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        probe = f"http://127.0.0.1:{server.server_address[1]}/probe"
+
+        result = subprocess.run(
+            [node, "-e", BROWSER_CHECK, str(page.resolve()), probe],
+            capture_output=True, text=True, timeout=120, env=env, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        outcome = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(outcome["pageErrors"], [])
+        self.assertEqual(outcome["violations"], [], "the page itself must load without CSP violations")
+        self.assertEqual(outcome["firstPlot"], 1)
+        self.assertGreater(outcome["traced"], 50, "the first chart has no drawn trace")
+        self.assertEqual(outcome["title"], MALICIOUS_TITLE)
+        self.assertEqual((outcome["alerts"], outcome["scripts"]), (0, 2))
+        self.assertTrue(outcome["fetchResult"].startswith("blocked"), outcome["fetchResult"])
+        self.assertEqual(requests, [], "connect-src 'none' must stop the request before it leaves the page")
+        self.assertTrue(any(entry.startswith("connect-src") for entry in outcome["violationsAfterFetch"]),
+                        outcome["violationsAfterFetch"])
 
     def test_archive_import_deduplicates_and_bad_retry_leaves_recording_committed(self):
         database = self.root / "archive.sqlite"
