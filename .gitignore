@@ -21,3 +21,4 @@ maps/
 .pytest_cache/
 .hypothesis/
 dist/
+*.class
