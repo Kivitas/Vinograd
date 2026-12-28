@@ -45,6 +45,7 @@ Unknown keys are ignored; out-of-range values are rejected with a reason.
 | `sim-engine bench` | `--scenario P [--steps N]` | 0, 2 |
 | `sim-engine selftest` | — | 0 pass, 1 fail |
 | `rust-guard validate` | `<csv\|-> [--strict]` | 0 ok, 1 strict+errors, 2 IO |
+| `rust-guard validate-actuator` | `<csv\|-> [--strict]` | 0 ok, 1 strict+errors, 2 IO |
 | `rust-guard keygen` | `--out PATH` | 0, 2 |
 | `rust-guard seal` | `--key K --in CSV --out TSE` | 0, 2 |
 | `rust-guard open` | `--key K --in TSE --out CSV` | 0, 2 IO, 3 tag mismatch |
@@ -62,6 +63,7 @@ Unknown keys are ignored; out-of-range values are rejected with a reason.
 | `telemetry-monitor` (Java) | `<csv> [--role R] [--audit P]` | 0, 1 denied, 2 IO, 3 corrupt rows |
 | `java-selftest` | — | 0, 3 |
 | `ts-validate.js` | `<csv>` | 0, 1 invalid, 2 IO |
+| `ts-validate-actuator.js` | `<csv> [--strict]` | 0 ok, 1 strict+errors, 2 usage/IO |
 | `ts-gate.js` | `<csv> [--min-rows N] [--max-safe-fraction F] [--require-faults]` | 0 pass, 1 fail, 2 IO |
 
 ## 4. Wire formats
@@ -147,7 +149,8 @@ Values are the **applied** command after `hal_actuator_apply()` — not the
 raw request — so the file records what the vehicle did. Phase/mode enums
 are in `simulation/cpp-engine/include/guidance.hpp`. Validation:
 `rust-guard validate-actuator` and `build/bin/ts-validate-actuator.js`
-(bounds, disarmed motion, abort/recovery consistency, slew rates, seq).
+(bounds, disarmed motion, abort/recovery consistency, one-way parachute
+deployment, slew rates, seq; `--strict` turns any error into exit 1).
 
 ## 8. Map index
 

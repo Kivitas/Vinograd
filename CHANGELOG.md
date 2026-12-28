@@ -99,8 +99,14 @@ See [UPGRADING.md](UPGRADING.md) for the steps.
   errors in strict mode. Both validators enforce the HAL slew constants
   (150 %/s, 90 deg/s) and run a new actuator golden-vector corpus.
 - `hardware_check.py` and panel settings reject malformed types without a
-  traceback; `doctor.py` lists the actuator bindings, and the Go fuzz seed uses
-  the generated header.
+  traceback, including non-integer baud/pin values, `Infinity`, boolean and
+  out-of-range anchors; `doctor.py` lists the actuator bindings, and the Go
+  fuzz seed uses the generated header. A manifest with a non-text
+  `telemetry_schema` is rejected as unsupported instead of raising a
+  `TypeError`, and a malformed `VERSION` file reports `unknown`.
+- `docs/api.md` lists the actuator validator commands, and the offline page CSP
+  is hashed from the template before data insertion, so building a page no
+  longer scans a second copy of the JSON payload.
 - A scenario JSON that set any `interlock_*` flag to `false` could arm and fly
   without the simulated ARM switch. It is now refused when the scenario is
   loaded (exit 2, `interlocks_always_full:<key>`), and the engine always uses

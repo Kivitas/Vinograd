@@ -177,6 +177,18 @@ class IntegrityTest(unittest.TestCase):
             self.assertEqual(data["integrity"]["status"], "unverified")
             self.assertEqual(data["integrity"]["files"][0]["status"], "unverified")
 
+    def test_non_text_schema_label_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = make_bundle(Path(tmp) / "b", 10)
+            manifest_path = bundle / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            for label in (["4.0"], {"value": "4.0"}, 4.0, None):
+                manifest["telemetry_schema"] = label
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                with self.assertRaises(review.ReviewError) as caught:
+                    review.load_bundle(bundle)
+                self.assertIn("unsupported telemetry schema", str(caught.exception))
+
     def test_page_markers_in_bundle_text_are_not_substituted(self):
         page = review.assemble_page(
             review.checked_template(),

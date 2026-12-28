@@ -44,10 +44,11 @@ def load_config(path: str) -> dict:
 def _as_int(value: object) -> int | None:
     if isinstance(value, bool):
         return None
-    try:
-        return int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        return int(value)
+    return None
 
 
 def check(cfg: object) -> tuple[bool, list[str]]:
@@ -89,10 +90,10 @@ def main(argv=None) -> int:
         print(json.dumps({"error": "config_unreadable", "path": args.config, "reason": str(exc)}))
         return 2
 
-    ok, problems = check(cfg)
     if not isinstance(cfg, dict):
-        print(json.dumps({"ok": False, "config": args.config, "problems": problems}, indent=2))
+        print(json.dumps({"ok": False, "config": args.config, "problems": ["config must be a JSON object"]}, indent=2))
         return 2
+    ok, problems = check(cfg)
     safe_frame = encode_frame(0xFFFFFFFF, 0, 1, 0, 0, 0, 0, 1000).decode().strip()
     report = {
         "ok": ok,

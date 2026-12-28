@@ -302,6 +302,23 @@ class TestLogic(unittest.TestCase):
         self.assertIn("hardware output requires", text)
         self.assertIn("docs/safety.md", text)
 
+    def test_malformed_settings_keep_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            st = os.path.join(tmp, "panel_settings.json")
+            s = panel_menu.Settings()
+            for raw in (
+                "[1, 2]",
+                '{"anchor": [91, 0], "duration": -5}',
+                '{"anchor": [true, 1], "duration": true}',
+                '{"anchor": ["nan", 0], "duration": "60"}',
+            ):
+                with self.subTest(raw=raw):
+                    with open(st, "w", encoding="utf-8") as fh:
+                        fh.write(raw)
+                    s.load(st)
+                    self.assertEqual(s.anchor, (43.7384, 7.4246))
+                    self.assertEqual(s.duration, 60.0)
+
     def test_settings_persist_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             st = os.path.join(tmp, "panel_settings.json")

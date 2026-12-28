@@ -28,6 +28,7 @@ import argparse
 import contextlib
 import io
 import json
+import math
 import os
 import shutil
 import socket
@@ -459,17 +460,21 @@ class Settings:
             return
         if not isinstance(d, dict):
             return
-        import math
-
-        if isinstance(d.get("anchor"), list) and len(d["anchor"]) == 2:
+        raw_anchor = d.get("anchor")
+        if (
+            isinstance(raw_anchor, list)
+            and len(raw_anchor) == 2
+            and not any(isinstance(value, bool) for value in raw_anchor)
+        ):
             try:
-                lat, lon = float(d["anchor"][0]), float(d["anchor"][1])
+                lat, lon = float(raw_anchor[0]), float(raw_anchor[1])
             except (TypeError, ValueError):
                 lat = lon = math.nan
             if math.isfinite(lat) and math.isfinite(lon) and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0:
                 self.anchor = (lat, lon)
-        if isinstance(d.get("duration"), (int, float)) and not isinstance(d.get("duration"), bool):
-            duration = float(d["duration"])
+        raw_duration = d.get("duration")
+        if isinstance(raw_duration, (int, float)) and not isinstance(raw_duration, bool):
+            duration = float(raw_duration)
             if math.isfinite(duration) and duration > 0:
                 self.duration = duration
         if isinstance(d.get("guidance"), bool):

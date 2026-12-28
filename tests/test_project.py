@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(ROOT, "ai"))
 sys.path.insert(0, os.path.join(ROOT, "simulation", "python-scenarios"))
 
 import anomaly  # noqa: E402
+import hardware_check  # noqa: E402
 import osm_world  # noqa: E402
 import record_sqlite  # noqa: E402
 import report  # noqa: E402
@@ -213,6 +214,19 @@ class TestScenarioBuild(unittest.TestCase):
         self.assertEqual(scenario["region"], "Asia")
         self.assertAlmostEqual(scenario["start_lat_deg"], 35.6762)
         self.assertEqual(scenario["schema_version"], SCHEMA_VERSION)
+
+
+class TestHardwareCheck(unittest.TestCase):
+    def test_malformed_config_values_are_problems_not_tracebacks(self):
+        self.assertEqual(hardware_check.check([1, 2]), (False, ["config must be a JSON object"]))
+        ok, problems = hardware_check.check({"baud": float("inf")})
+        self.assertFalse(ok)
+        self.assertTrue(any("unsupported baud" in problem for problem in problems))
+        pins = {"backend": "linux", "throttle_pin": 1.5}
+        pins.update({key: 1 for key in ("pitch_pin", "yaw_pin", "fin_pin", "parachute_pin")})
+        ok, problems = hardware_check.check(pins)
+        self.assertFalse(ok)
+        self.assertIn("linux backend needs throttle_pin", problems)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ run `make facts` to regenerate and `make facts-check` to verify.
 |---|---|
 | Application version (`VERSION`) | 4.0.0 |
 | Telemetry schema version (`SCHEMA_VERSION`) | 4.0 |
-| Python tests passed (pytest) | 248 |
+| Python tests passed (pytest) | 251 |
 | Python tests skipped (pytest) | 2 |
 | Rust tests passed (`cargo test`) | 47 |
 | `sim-engine selftest` checks | 54 |

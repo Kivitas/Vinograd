@@ -24,9 +24,9 @@ bundles do not carry it.
 
 The 4.0.0 release removes `--interlocks none` and adds safety controls. It does
 not change the bundle format or the telemetry schema. It accepts a bundle that
-labels `telemetry_schema` as `3.0`: that label used the same field contract, and
-columns missing from older files are shown as unavailable. The compatibility
-matrix is otherwise the same shape as 3.1.0 on purpose.
+labels `telemetry_schema` as `3.0`: older files may lack columns added in 4.0,
+and those columns are shown as unavailable. The compatibility matrix is
+otherwise the same shape as 3.1.0 on purpose.
 
 - A bundle that declares any other schema, or none at all, is rejected. No
   conversion tool exists.

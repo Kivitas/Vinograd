@@ -53,7 +53,7 @@ for p in pathlib.Path(".").rglob("*"):
     if any(part in s for part in ("build/", "node_modules", ".git/", "examples/",
                                   "dist/", "__pycache__/", ".mypy_cache/")):
         continue
-    if p.suffix in (".pyc", ".class", ".o", ".so", ".a", ".bin", ".tse", ".tsr"):
+    if p.suffix in (".pyc", ".o", ".so", ".a", ".bin", ".tse", ".tsr"):
         continue
     if p.name in allowed_names:
         continue

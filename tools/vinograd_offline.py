@@ -47,11 +47,12 @@ VERSION = 1
 
 
 def app_version() -> str:
-    """Application version from the sibling VERSION file, or "unknown" when VERSION is absent."""
+    """Application version from the sibling VERSION file, or "unknown" if absent or malformed."""
     try:
-        return (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
+        text = (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
     except OSError:
         return "unknown"
+    return text if re.fullmatch(r"\d+\.\d+\.\d+", text) else "unknown"
 
 
 UNIT_FACTORS = {"m/s": 1.0, "km/h": 3.6}
@@ -299,9 +300,10 @@ def load_bundle(source: Path) -> dict[str, Any]:
         raise ReviewError("manifest must be an object")
     if is_bundle and (type(manifest.get("version")) is not int or manifest["version"] != VERSION):
         raise ReviewError(f"unsupported bundle version; expected {VERSION}")
-    # Schema 3.0 is a legacy label: its column contract matches 4.0, and columns
-    # missing from old files are shown as unavailable. No other schema loads.
-    if is_bundle and manifest.get("telemetry_schema") not in {schema_version, "3.0"}:
+    # Schema 3.0 is a legacy label: older files may lack columns added in 4.0,
+    # and those are shown as unavailable. No other schema label loads.
+    label = manifest.get("telemetry_schema")
+    if is_bundle and (not isinstance(label, str) or label not in (schema_version, "3.0")):
         raise ReviewError(f"unsupported telemetry schema; expected {schema_version} or legacy 3.0")
     if manifest.get("time_reference", "utc_epoch_us") != "utc_epoch_us":
         raise ReviewError("unsupported time reference; expected utc_epoch_us")
@@ -514,12 +516,13 @@ def checked_template() -> str:
 
 
 def assemble_page(template: str, page: dict[str, Any]) -> str:
-    # Hash the final script and style text, after the data has been inserted.
-    data = embed_json(page)
-    policy = content_security_policy(template.replace(DATA_MARKER, data))
-    # Replace the CSP marker before inserting data so bundle text that equals a
-    # marker is never rewritten a second time.
-    return template.replace(CSP_MARKER, policy).replace(DATA_MARKER, data)
+    # The hash-based policy covers only executable script and style blocks. The JSON
+    # data block is excluded by its type and embed_json escapes its markup, so the
+    # policy does not depend on the data and needs no copy of the payload. Replace
+    # the CSP marker before inserting data so bundle text that equals a marker is
+    # never rewritten a second time.
+    policy = content_security_policy(template)
+    return template.replace(CSP_MARKER, policy).replace(DATA_MARKER, embed_json(page))
 
 
 # Page data (ADR 0001). The generator decides what the browser receives: per-channel
