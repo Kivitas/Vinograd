@@ -6,7 +6,7 @@
 |---|---|---|
 | `make` | 4.x | orchestration |
 | GCC/G++ | C11 / C++17 | HAL, engine (`-Wall -Wextra -Werror`) |
-| Rust (cargo) | stable | validator/security core (no crates) |
+| Rust (cargo) | stable | validator/security core (one pinned AEAD crate, fetched on first build) |
 | Go | 1.22 | orchestrator |
 | JDK | 17 | supervisory service (`-Xlint:all -Werror`) |
 | Node + npm | 20 / 10 | codegen, validators (`typescript` pinned) |
@@ -24,21 +24,31 @@ make test       # schema check, unit tests, self tests, integration
 make acceptance # 11 acceptance tests (a few minutes: 24 h + 1 M records)
 make bench      # measured throughput report
 make sbom       # regenerate sbom.cdx.json
+make offline-bench   # offline import/view/export at 10^3, 10^5, 10^7 rows
+make viewer-build    # rebuild tools/offline_review/viewer.html (npm ci --prefix tools/offline_review)
 make clean
 ```
 
 First run fetches TypeScript once (`npm install` into
-`host-services/typescript-tooling`, pinned by `package-lock.json`). Every
-other component is dependency-free by design, so subsequent builds work
-offline.
+`host-services/typescript-tooling`, pinned by `package-lock.json`) and, when
+`rust-guard` is built, the pinned `chacha20poly1305` crate and its locked
+transitive dependencies (`cargo fetch` with `Cargo.lock`). Every other
+component is dependency-free by design, so subsequent builds work offline.
+The viewer build (`make viewer-build`) additionally needs
+`npm ci --prefix tools/offline_review` once (esbuild, build time only).
 
 ## 3. Reproducibility
 
 - Fixed seeds and a fixed-step clock: simulation output is deterministic.
 - Integer-only RNG in C; no wall clock or OS entropy in simulation.
 - Codegen is idempotent — `schema-check` regenerates and compares bytes.
-- Rust `Cargo.toml` has an empty dependency table, enforced by
-  `tests/dependency_audit.sh`.
+- Rust dependencies are exactly `chacha20poly1305 = "=0.10.1"`, pinned in
+  `Cargo.lock` and enforced by `tests/dependency_audit.sh`; `cargo deny`
+  checks licenses, advisories, bans and sources against
+  `firmware-core/rust-guard/deny.toml`.
+- `tools/offline_review/viewer.html` is generated from `src/*.ts`; the
+  committed page must match `node tools/build_viewer.mjs` (checked by
+  `tests/test_viewer_build.py`).
 - npm versions pinned in the lockfile; Python uses only the standard
   library (audited by AST scan).
 - `-Werror` / `-Xlint:all -Werror` mean warnings fail the build.

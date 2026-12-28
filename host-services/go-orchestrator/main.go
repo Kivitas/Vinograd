@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -52,17 +53,19 @@ func cmdHealth(root string) int {
 	return 0
 }
 
-func cmdAggregate(path string) int {
-	f, err := os.Open(path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "{\"error\":\"cannot_open:%v\"}\n", err)
-		return 2
-	}
-	defer f.Close()
+type aggregateSummary struct {
+	Rows        int64
+	CorruptRows int64
+	FaultRows   int64
+	Means       map[string]float64
+}
 
-	sc := bufio.NewScanner(f)
+// aggregateReader is the pure, fuzzable core of cmdAggregate. It never panics on
+// malformed input: every parse failure becomes a corrupt row or an error.
+func aggregateReader(r io.Reader) (aggregateSummary, error) {
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	var rows, faults, corrupt int64
+	summary := aggregateSummary{Means: map[string]float64{}}
 	sums := map[string]float64{}
 	first := true
 	limits := map[string][2]float64{}
@@ -74,8 +77,7 @@ func cmdAggregate(path string) int {
 		if first {
 			first = false
 			if line != ExpectedHeader {
-				fmt.Fprintf(os.Stderr, "{\"error\":\"header_mismatch\"}\n")
-				return 2
+				return summary, fmt.Errorf("header_mismatch")
 			}
 			continue
 		}
@@ -84,7 +86,7 @@ func cmdAggregate(path string) int {
 		}
 		fields := strings.Split(line, ",")
 		if len(fields) != FieldCount {
-			corrupt++
+			summary.CorruptRows++
 			continue
 		}
 		bad := false
@@ -104,27 +106,45 @@ func cmdAggregate(path string) int {
 			sums[name] += v
 		}
 		if bad {
-			corrupt++
+			summary.CorruptRows++
 			continue
 		}
-		rows++
+		summary.Rows++
 		if v, err := strconv.ParseFloat(fields[ColIndex["faults"]], 64); err == nil && v != 0 {
-			faults++
+			summary.FaultRows++
 		}
 	}
 	if err := sc.Err(); err != nil {
-		fmt.Fprintf(os.Stderr, "{\"error\":\"read:%v\"}\n", err)
-		return 2
+		return summary, fmt.Errorf("read:%w", err)
 	}
-	means := map[string]float64{}
 	for name, s := range sums {
-		if rows > 0 {
-			means[name] = s / float64(rows)
+		if summary.Rows > 0 {
+			summary.Means[name] = s / float64(summary.Rows)
 		}
 	}
+	return summary, nil
+}
+
+func cmdAggregate(path string) int {
+	f, err := os.Open(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "{\"error\":\"cannot_open:%v\"}\n", err)
+		return 2
+	}
+	defer f.Close()
+
+	summary, err := aggregateReader(f)
+	if err != nil {
+		if err.Error() == "header_mismatch" {
+			fmt.Fprintf(os.Stderr, "{\"error\":\"header_mismatch\"}\n")
+		} else {
+			fmt.Fprintf(os.Stderr, "{\"error\":\"%v\"}\n", err)
+		}
+		return 2
+	}
 	emit(map[string]interface{}{
-		"command": "aggregate", "rows": rows, "corrupt_rows": corrupt,
-		"fault_rows": faults, "means": means, "schema": FieldCount,
+		"command": "aggregate", "rows": summary.Rows, "corrupt_rows": summary.CorruptRows,
+		"fault_rows": summary.FaultRows, "means": summary.Means, "schema": FieldCount,
 	})
 	return 0
 }

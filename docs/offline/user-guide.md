@@ -45,23 +45,36 @@ Options (from `view --help`):
 | `--output OUTPUT` | required; the HTML file to write |
 | `--compare INPUT` | a second recording (same forms as `input`), drawn dashed over the first. See [Comparing two runs](#comparing-two-runs). |
 | `--budget-mb BUDGET_MB` | largest page to write, in MB (10^6 bytes). Raw samples are embedded only if they fit. Default `16.0`. Must be a finite number above zero. |
+| `--strip-location` | remove the recorded track (and its attribution) from the page, and from the `--compare` run, before writing it. The map is then hidden. |
 
 Open the written file directly in a browser. The command prints a JSON summary with `page_bytes`, `budget_bytes`, `raw_embedded` and the `levels` in the page.
 
+A banner under the title states the bundle's integrity: **Integrity verified** when every loaded file matches the SHA-256 in the manifest `files` map, **Integrity mismatch** when one does not, and **Unverified bundle** when there is no map or a file is not listed ([bundle-format.md](bundle-format.md)).
+
+### Search and links
+
+**Jump to event or time** moves the cursor to the first event or status message whose text contains what you type, or to an elapsed time written as `t=12.5`. **Copy link to this view** copies the page address with the current [deep link](#deep-links); where the clipboard is unavailable the link is shown in a text box to copy by hand.
+
+Each chart also has a **Data table** (collapsed) with at most 250 rows of the level it is drawn from in the current window; its column headers sort by elapsed time or value.
+
 ### Saved layouts
 
-A layout is the set of shown charts, their order and the time window. Choose charts under **Visible channels** and reorder them with the **↑** and **↓** buttons on each chart. **Reset view** restores the default charts and order.
+A layout is the set of shown charts, their order, the time window, the vertical speed unit and the map layers. Choose charts under **Visible channels** and reorder them with the **↑** and **↓** buttons on each chart. **Reset view** restores the default charts and order.
 
-**Export layout** downloads `vinograd-layout.json`. **Import layout** reads such a file back:
+**Export layout** downloads `vinograd-layout.json`. **Import layout** reads such a file back; you can also drop the file anywhere on the page:
 
 ```json
 {
   "format": "vinograd-layout",
   "version": 1,
   "channels": [{"key": "altitude_m", "shown": true}, {"key": "roll_deg", "shown": false}],
-  "window": {"start_s": 0, "end_s": 4}
+  "window": {"start_s": 0, "end_s": 4},
+  "speed_unit": "m/s",
+  "map": {"track": true, "events": true}
 }
 ```
+
+`speed_unit` (`"m/s"` or `"km/h"`) and `map` are optional.
 
 The file is checked strictly. Another `version`, a missing or unknown field, a repeated channel, a window that ends before it starts, or a file over 64 KiB is refused with a message on the page, and nothing changes. Channels the recording does not have are reported and skipped. A window is clipped to the recording; if it lies wholly outside, the full recording is shown.
 
@@ -79,7 +92,7 @@ review.html#t0=0.5&t1=3.5&c=1.5&ch=altitude_m,roll_deg
 
 ### Data quality
 
-The **Data quality** table is computed by the generator from every raw sample, whatever the page's downsampling level:
+The **Data quality and integrity** section first lists marked gaps, sequence gaps, import warnings, the state of each artifact and each file checksum, with a **Jump to** button where there is a time to go to. Its table is computed by the generator from every raw sample, whatever the page's downsampling level:
 
 | Column | Meaning |
 |---|---|
@@ -115,6 +128,8 @@ The first Tab stop is a link that skips to the timeline. Every control works fro
 | Timeline slider and any chart | Left / Right: previous / next sample. Page Up / Page Down: a tenth of the window forward / back. Home / End: window edges. |
 | Timeline slider and any chart | Shift+Left / Shift+Right: move the time window. `+` / `-`: zoom the window in / out. `0`: full recording. |
 | Map | Arrow keys: pan. `+` / `-`: zoom. `0`: fit the track. |
+| Nothing focused | Left / Right: previous / next sample; with Shift, ten samples. Home / End: window edges. |
+| Search field | Escape leaves it. |
 
 The **Zoom in**, **Zoom out**, **Earlier** and **Later** buttons do the same for the time window with a pointer. The text alternative for each chart is its range line and value, with the **Recording summary** and **Nearest telemetry sample** tables.
 

@@ -1,0 +1,14 @@
+{
+  "name": "vinograd-offline-review",
+  "private": true,
+  "version": "4.0.0",
+  "description": "Build tooling for the single-file offline review page. No runtime dependencies.",
+  "type": "module",
+  "scripts": {
+    "build": "node ../build_viewer.mjs",
+    "test": "node ../build_viewer.mjs --test && node --test ../../build/viewer-unit.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0"
+  }
+}

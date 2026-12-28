@@ -160,7 +160,7 @@ def build_scenario(args, anchor: tuple[float, float], path: str) -> None:
         cmd = [c for c in cmd]
         cmd += ["--city", args.city]
     if getattr(args, "guidance", False):
-        cmd += ["--guidance", "--interlocks", getattr(args, "interlocks", "full")]
+        cmd += ["--guidance", "--interlocks", "full"]
     if os.path.exists(index_path()):
         cmd += ["--map-db", index_path()]
     wind_speed = getattr(args, "wind_speed", None)
@@ -266,7 +266,24 @@ def mission_run(args) -> int:
         engine_cmd += ["--actuator", actuator]
         backend = getattr(args, "backend", "null")
         if backend != "null":
-            engine_cmd += ["--backend", backend]
+            # Hardware output needs an explicit opt-in, a recorded operator
+            # acknowledgement at an interactive TTY, and the hardware build.
+            # --realtime is a timing mode and is not a safety gate.
+            if not getattr(args, "hardware", False):
+                print("error: hardware output requires --hardware and "
+                      "--ack \"I have read docs/safety.md\" (see docs/safety.md)",
+                      file=sys.stderr)
+                return 2
+            if getattr(args, "ack", None) != "I have read docs/safety.md":
+                print("error: hardware output requires --ack \"I have read docs/safety.md\"",
+                      file=sys.stderr)
+                return 2
+            if not sys.stdin.isatty():
+                print("error: hardware output requires an interactive TTY for the operator ack",
+                      file=sys.stderr)
+                return 2
+            engine_cmd += ["--backend", backend, "--hardware", "--ack",
+                           "I have read docs/safety.md"]
             hw_cfg = getattr(args, "hardware_config", None)
             if hw_cfg:
                 engine_cmd += ["--hardware-config", hw_cfg]
@@ -388,6 +405,8 @@ def interactive(args) -> int:
     args.seed = 42
     args.city = None
     args.interlocks = "full"
+    args.hardware = False
+    args.ack = ""
     args.arm = False
     args.backend = "null"
     args.hardware_config = None
@@ -436,20 +455,22 @@ def interactive(args) -> int:
     guidance = ask("run the guidance/actuator experiment? (y/N)", "n").lower() == "y"
     args.guidance = guidance
     if guidance:
-        say("   This is a SIMULATED flight computer.")
-        profile = ask("interlock profile: full (switch+health+geofence) "
-                      "or none (no software gates)?", "full")
-        args.interlocks = "none" if profile.strip().lower() == "none" else "full"
-        if args.interlocks == "full":
-            args.arm = ask("hold the simulated ARM switch? (type ARM)", "") == "ARM"
+        say("   This is a SIMULATED flight computer. Interlocks are always full.")
+        args.interlocks = "full"
+        args.arm = ask("hold the simulated ARM switch? (type ARM)", "") == "ARM"
         backend = ask("hardware output backend: null/serial/linux", "null")
         args.backend = backend if backend in ("null", "serial", "linux") else "null"
         if args.backend != "null":
-            say("   Hardware output ENABLED. Check config/hardware.json "
+            say("   Hardware output is opt-in. Check docs/safety.md, config/hardware.json "
                 "and tools/hardware_check.py first. EXPERIMENTAL.")
             args.hardware_config = ask("hardware config path", "config/hardware.json")
             if args.backend == "serial":
                 args.serial_device = ask("serial device", "/dev/ttyUSB0")
+            args.hardware = ask("type --hardware opt-in? (yes/NO)", "NO").strip().lower() == "yes"
+            if args.hardware:
+                args.ack = ask('type the exact acknowledgement: "I have read docs/safety.md"', "")
+            else:
+                args.backend = "null"
     args.name = ask("mission name", "vinograd-demo")
     say("")
     return mission_run(args)
@@ -483,9 +504,13 @@ def main(argv=None) -> int:
     mr.add_argument("--guidance", action="store_true")
     mr.add_argument("--arm", action="store_true", help="simulated physical ARM switch")
     mr.add_argument("--interlocks", choices=["full", "none"], default="full",
-                    help="full: switch+health+geofence+over-g; none: no software gates")
+                    help="full (only supported value); --interlocks none was removed in 4.0.0")
     mr.add_argument("--backend", choices=["null", "serial", "linux"], default="null",
                     help="real hardware output backend (default null = simulation only)")
+    mr.add_argument("--hardware", action="store_true",
+                    help="opt in to real hardware output (independent of --realtime)")
+    mr.add_argument("--ack", default="",
+                    help='operator acknowledgement: "I have read docs/safety.md"')
     mr.add_argument("--hardware-config", default=None, help="config/hardware.json path")
     mr.add_argument("--serial-device", default=None, help="e.g. /dev/ttyUSB0")
     mr.add_argument("--baud", type=int, default=None)
@@ -506,6 +531,13 @@ def main(argv=None) -> int:
     dp.add_argument("--rate-hz", type=float, default=200.0)
 
     args = ap.parse_args(argv)
+    # Tombstone: --interlocks none still parses, then exits with the reason.
+    if getattr(args, "interlocks", None) == "none":
+        print("error: --interlocks none was removed in 4.0.0 and cannot be re-enabled.\n"
+              "       Interlocks are always full. See docs/safety.md.\n"
+              "       (To run without hardware, use --backend null, which is the default.)",
+              file=sys.stderr)
+        return 2
     if args.command in (None, "interactive"):
         return interactive(args)
     if args.command == "menu":

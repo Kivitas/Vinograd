@@ -39,6 +39,24 @@ struct hal_backend {
     hal_node_reading_t last_node;
 };
 
+/* Compile-time backend registry. The default build has exactly one entry.
+ * The hardware build adds serial and Linux sysfs. */
+static const hal_backend_entry_t k_backend_table[] = {
+    {HAL_BACKEND_NULL, "null"},
+#if VINOGRAD_HARDWARE
+    {HAL_BACKEND_SERIAL, "serial"},
+    {HAL_BACKEND_LINUX, "linux"},
+#endif
+};
+
+size_t hal_backend_count(void) {
+    return sizeof(k_backend_table) / sizeof(k_backend_table[0]);
+}
+
+const hal_backend_entry_t *hal_backend_table(void) {
+    return k_backend_table;
+}
+
 void hal_backend_config_defaults(hal_backend_config_t *cfg) {
     memset(cfg, 0, sizeof(*cfg));
     cfg->kind = HAL_BACKEND_NULL;
@@ -54,11 +72,13 @@ void hal_backend_config_defaults(hal_backend_config_t *cfg) {
     cfg->arm_pin = -1;
 }
 
+#if VINOGRAD_HARDWARE
 static int clamp_int(int v, int lo, int hi) {
     if (v < lo) return lo;
     if (v > hi) return hi;
     return v;
 }
+#endif
 
 int hal_backend_throttle_us(double throttle_pct) {
     if (!isfinite(throttle_pct)) throttle_pct = 0.0;
@@ -92,9 +112,24 @@ int hal_backend_encode_frame(uint64_t seq, const hal_actuator_cmd_t *c,
     return n + m;
 }
 
+int hal_backend_parse_vg1(const char *frame) {
+    if (!frame) return 0;
+    const char *comma = strrchr(frame, ',');
+    if (!comma || comma == frame) return 0;
+    if (strncmp(frame, "VG1,", 4) != 0) return 0;
+    char *end = NULL;
+    unsigned long got = strtoul(comma + 1, &end, 16);
+    if (end == comma + 1) return 0;
+    const size_t prefix_len = (size_t)(comma - frame);
+    const uint32_t recomputed = hal_crc32(frame, prefix_len);
+    return recomputed == (uint32_t)got ? 1 : 0;
+}
+
 /* ---------------- NULL ---------------- */
 
 static void null_write(hal_backend_t *b) { b->frames++; }
+
+#if VINOGRAD_HARDWARE
 
 /* ---------------- SERIAL ---------------- */
 
@@ -275,6 +310,8 @@ static void linux_apply(hal_backend_t *b, const hal_actuator_cmd_t *c) {
     gpio_value(b, b->cfg.arm_pin, c->armed && !c->abort);
 }
 
+#endif /* VINOGRAD_HARDWARE */
+
 /* ---------------- public API ---------------- */
 
 hal_backend_t *hal_backend_open(const hal_backend_config_t *cfg, char *err, size_t err_len) {
@@ -290,6 +327,7 @@ hal_backend_t *hal_backend_open(const hal_backend_config_t *cfg, char *err, size
         hal_backend_config_defaults(&b->cfg);
     }
     b->fd = -1;
+#if VINOGRAD_HARDWARE
     if (b->cfg.kind == HAL_BACKEND_SERIAL) {
         if (serial_open(b, err, err_len) != 0) {
             free(b);
@@ -301,26 +339,42 @@ hal_backend_t *hal_backend_open(const hal_backend_config_t *cfg, char *err, size
             return NULL;
         }
     }
+#else
+    if (b->cfg.kind != HAL_BACKEND_NULL) {
+        if (err) snprintf(err, err_len,
+                          "no hardware backend compiled; build with --features hardware "
+                          "(make VINOGRAD_HARDWARE=1). See docs/safety.md");
+        free(b);
+        return NULL;
+    }
+#endif
     return b;
 }
 
 void hal_backend_write(hal_backend_t *b, uint64_t seq, const hal_actuator_cmd_t *applied) {
     if (!b || !applied) return;
+    (void)seq; /* used by the serial frame in the hardware build */
     switch (b->cfg.kind) {
+#if VINOGRAD_HARDWARE
         case HAL_BACKEND_SERIAL: serial_send(b, seq, applied); break;
         case HAL_BACKEND_LINUX: linux_apply(b, applied); b->frames++; break;
+#endif
         case HAL_BACKEND_NULL: default: null_write(b); break;
     }
 }
 
 void hal_backend_safe(hal_backend_t *b) {
     if (!b) return;
+    (void)sizeof(hal_actuator_cmd_t);
+#if VINOGRAD_HARDWARE
     hal_actuator_cmd_t safe;
     memset(&safe, 0, sizeof(safe));
     safe.armed = 0;
     safe.abort = 1;
     safe.parachute_pct = 100.0;
+#endif
     switch (b->cfg.kind) {
+#if VINOGRAD_HARDWARE
         case HAL_BACKEND_SERIAL: serial_send(b, 0xFFFFFFFFull, &safe); break;
         case HAL_BACKEND_LINUX: {
             pwm_duty(b, b->cfg.throttle_pin, 1000);
@@ -333,6 +387,7 @@ void hal_backend_safe(hal_backend_t *b) {
             b->igniter_on = 0;
             break;
         }
+#endif
         case HAL_BACKEND_NULL: default: break;
     }
 }
@@ -340,11 +395,13 @@ void hal_backend_safe(hal_backend_t *b) {
 void hal_backend_close(hal_backend_t *b) {
     if (!b) return;
     hal_backend_safe(b);
+#if VINOGRAD_HARDWARE
     if (b->cfg.kind == HAL_BACKEND_LINUX) {
         const int pins[] = {b->cfg.throttle_pin, b->cfg.pitch_pin, b->cfg.yaw_pin,
                             b->cfg.fin_pin, b->cfg.parachute_pin};
         for (int i = 0; i < 5; i++) pwm_disable(b, pins[i]);
     }
+#endif
     if (b->fd >= 0) close(b->fd);
     free(b);
 }
@@ -440,6 +497,13 @@ static int parse_node_json_line(const char *line, hal_node_reading_t *node) {
     node->valid = 1;
     node->rx_frames++;
     return 1;
+}
+
+int hal_backend_fuzz_node_json(const char *line) {
+    if (!line) return 0;
+    hal_node_reading_t node;
+    memset(&node, 0, sizeof(node));
+    return parse_node_json_line(line, &node);
 }
 
 int hal_backend_poll_node(hal_backend_t *b, hal_node_reading_t *out) {

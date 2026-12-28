@@ -5,11 +5,11 @@ run `make facts` to regenerate and `make facts-check` to verify.
 
 | Fact | Value |
 |---|---|
-| Application version (`VERSION`) | 3.1.0 |
+| Application version (`VERSION`) | 4.0.0 |
 | Telemetry schema version (`SCHEMA_VERSION`) | 4.0 |
-| Python tests passed (pytest) | 199 |
-| Python tests skipped (pytest) | 0 |
-| Rust tests passed (`cargo test`) | 13 |
+| Python tests passed (pytest) | 240 |
+| Python tests skipped (pytest) | 2 |
+| Rust tests passed (`cargo test`) | 41 |
 | `sim-engine selftest` checks | 54 |
 | `java-selftest` checks | 16 |
 | Telemetry fields | 36 |

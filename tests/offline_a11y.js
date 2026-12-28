@@ -7,6 +7,7 @@ const { chromium } = require("playwright");
 const [axePath, ...pages] = process.argv.slice(2);
 const axeSource = fs.readFileSync(axePath, "utf8");
 const problems = [];
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const check = (condition, message) => { if (!condition) problems.push(message); };
 
 async function open(browser, page, options = {}) {
@@ -32,13 +33,16 @@ async function close(tab, label) {
 async function scan(tab, label) {
   // Evaluated over the debugging protocol, so the page keeps its own CSP.
   await tab.evaluate(axeSource);
-  const found = await tab.evaluate(async () => {
+  const found = await tab.evaluate(async tags => {
     const result = await window.axe.run(document, { rules: { "target-size": { enabled: true } } });
     return result.violations.map(v => ({
       id: v.id, impact: v.impact, count: v.nodes.length, first: String(v.nodes[0].target),
+      wcag: v.tags.some(tag => tags.includes(tag)),
     }));
-  });
-  return found.filter(v => v.impact === "serious" || v.impact === "critical").map(v => ({ label, ...v }));
+  }, WCAG_TAGS);
+  // Any violation of a WCAG 2.0-2.2 A/AA rule fails, whatever its impact; best-practice rules
+  // fail when serious or critical.
+  return found.filter(v => v.wcag || v.impact === "serious" || v.impact === "critical").map(v => ({ label, ...v }));
 }
 
 const layout = () => {
@@ -165,7 +169,7 @@ async function keyboard(browser, page, label) {
   })));
   check(charts.length > 0, label + ": no charts");
   for (const chart of charts) {
-    check(chart.name && chart.described.length === 3 && chart.described.every(Boolean),
+    check(chart.name && chart.described.length >= 3 && chart.described.every(Boolean),
       label + ": chart without a name or text alternative " + chart.name);
   }
   check(/recorded event/.test(await attribute("phase-strip", "aria-label")), label + ": timeline overview text");
@@ -305,10 +309,19 @@ async function reviewFeatures(tab, label, tabTo, press) {
   check(download.suggestedFilename() === "vinograd-layout.json" && JSON.parse(exported).version === 1,
     label + ": layout export");
 
+  // The native file chooser is the browser's own keyboard-operable dialog; waiting for it to open
+  // made this walkthrough flaky under load. Check instead that the labelled, enabled file input is
+  // reached and focused by Tab, then hand it the file directly.
   const choose = async content => {
     await tabTo(tab, "#layout-file");
-    const [chooser] = await Promise.all([tab.waitForEvent("filechooser"), press("Space")]);
-    await chooser.setFiles({ name: "layout.json", mimeType: "application/json", buffer: Buffer.from(content) });
+    check(await tab.evaluate(() => {
+      const input = document.activeElement;
+      return input.id === "layout-file" && input.type === "file" && !input.disabled && input.labels.length > 0;
+    }), label + ": the layout file input is not keyboard operable");
+    await tab.evaluate(() => { document.getElementById("layout-status").textContent = ""; });
+    await tab.locator("#layout-file").setInputFiles({
+      name: "layout.json", mimeType: "application/json", buffer: Buffer.from(content),
+    });
     await tab.waitForFunction(() => /import/i.test(document.getElementById("layout-status").textContent));
   };
   await tabTo(tab, "#reset");

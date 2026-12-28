@@ -4,9 +4,87 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [4.0.0] - 2026-12-27
 
-Version 3.1.0. See [UPGRADING.md](UPGRADING.md) for the steps.
+See [UPGRADING.md](UPGRADING.md) for the steps.
+
+### Removed
+
+- **`--interlocks none` is gone.** Software interlocks are always `full`; no
+  CLI flag, panel setting, scenario field or config file can disable them.
+  Any script that passes `--interlocks none` now exits with code 2 and a
+  tombstone message that names `docs/safety.md`. The panel no longer has the
+  toggle, and a stored `"none"` loads as `"full"` with a
+  `W_CFG_INTERLOCKS_COERCED` warning. **What breaks:** headless runs that
+  relied on arming without the ARM switch. **Do this instead:** pass `--arm`
+  (or hold the ARM switch) and use `--backend null` for simulation-only runs.
+- Hardware output (serial and Linux sysfs) is no longer compiled into the
+  default build. See "Changed".
+
+### Added
+
+- `docs/safety.md` and `docs/threat-model.md`: the control list, the
+  remaining risks, and why `--interlocks none` was removed.
+- Dead-man watchdog (`HAL_ACT_WATCHDOG_TIMEOUT_S` 0.25 s), hard clamp
+  constants, a maximum total on-time (60 s) and a maximum hardware run
+  duration (600 s), each with tests.
+- `--hardware` runtime opt-in and `--ack "I have read docs/safety.md"` at an
+  interactive TTY for non-null backends, independent of `--realtime`.
+- `make hardware-build` / `make hardware-test`: the opt-in hardware build is
+  compiled and tested in CI against a PTY and a fake sysfs tree.
+- `offline view --compare`, `--strip-location` for `view` and `export`,
+  export-time downsampling levels, text summaries, data tables, layouts,
+  search/jump, deep links, a data-quality panel, and bundle checksum
+  verification with an "Unverified" banner.
+- `docs/offline/privacy.md` and `docs/offline/accessibility.md`.
+- Interchange exports: `offline export --format mcap` (stdlib MCAP with JSON
+  Schemas, deterministic, readable by the `mcap` package) and `--format parquet`
+  (optional `pyarrow` extra; clear error when it is missing). Schemas and
+  columns are documented in `docs/offline/bundle-format.md`; `[project.optional-dependencies]`
+  gains an `extras` group.
+- AEAD envelope: `rust-guard seal` writes format version 2
+  (ChaCha20-Poly1305 from the pinned `chacha20poly1305 = "=0.10.1"` crate,
+  RFC 8439 known-answer test, version byte and length in the authenticated
+  data). The old AES-256-CTR + HMAC format (versions 0 and 1) stays readable
+  read-only and is flagged deprecated on `open`. Key sources are documented
+  in `docs/security.md`.
+- `firmware-core/rust-guard/deny.toml` and CI jobs for the opt-in hardware
+  build/tests (`make hardware-test`), cargo-deny, C/C++ static analysis,
+  MCAP/Parquet extras, viewer build/E2E checks and the nightly offline
+  benchmark.
+- Offline benchmark at 10^3, 10^5 and 10^7 rows with parse/peak RSS/HTML
+  size/browser first-plot/export measurements and an optional 10^5-row
+  regression gate (`--baseline`, 20% threshold).
+- Deterministic in-crate fuzz-smoke tests: random and mutated byte streams
+  through frame decoding and CSV validation must never panic.
+
+### Changed
+
+- The default `make` target, Docker image and release artifacts contain only
+  the `null` actuator backend. Serial/sysfs output needs
+  `VINOGRAD_HARDWARE=1` / `make hardware-build`.
+- README leads with offline review and simulation-only use; hardware output
+  is an appendix with the safety notice.
+- `sim-engine` exits 78 (`EX_CONFIG`) with "no hardware backend compiled"
+  when a non-null backend is requested from the default build.
+- `VERSION` is 4.0.0; Python minimum is 3.11.
+- The offline review page is built from TypeScript sources and carries both
+  feature sets of 3.1.0 and 4.0.0 in one implementation: page data version 2
+  (budgeted M4 levels, `--budget-mb`), the WCAG 2.2 AA keyboard and colour
+  work, `vinograd-layout` files (now with optional `speed_unit` and `map`, and
+  drag-and-drop import), `#t0=&t1=&c=&ch=` deep links, the per-channel
+  data-quality table, run B drawn dashed on the same charts with `--compare`,
+  plus the integrity banner, search, copy-link, per-chart summaries and
+  sortable data tables. Character keys are shortcuts only on a focused
+  timeline, chart or map. The axe-core gate uses the vendored copy only.
+
+### Fixed
+
+- `project-manifest.json`, README, `docs/hardware.md` and `docs/security.md`
+  agree on which outputs exist and in which build.
+- The SQLite connection leak and the skipped Python test.
+
+## [3.1.0] - 2026-12-27
 
 ### Added
 
@@ -22,8 +100,7 @@ Version 3.1.0. See [UPGRADING.md](UPGRADING.md) for the steps.
   keyboard walkthrough run in the browser tests
 - `VERSION` and `SCHEMA_VERSION` files, and `make facts` / `make facts-check` to
   regenerate and verify versions and test counts (`docs/generated/facts.md`)
-- `pyproject.toml` with ruff, mypy, pytest and coverage settings; `make lint` and
-  `make py-test`
+- `pyproject.toml` with ruff, mypy, pytest and coverage settings; `make lint` and `make py-test`
 - Offline bundle format and compatibility matrix (`docs/offline/bundle-format.md`)
 - Community files (SECURITY, CONTRIBUTING, CODE_OF_CONDUCT), Dependabot and
   pre-commit configuration
@@ -44,8 +121,3 @@ Version 3.1.0. See [UPGRADING.md](UPGRADING.md) for the steps.
 - SQLite connections left open by the panel menu, CLI map queries and tests
 - `project-manifest.json` reports telemetry schema 4.0 instead of 3.0, and
   current test counts
-
-### Removed
-
-- Nothing. Removal of the `--interlocks none` option is planned (plan.md §2) and
-  not yet implemented

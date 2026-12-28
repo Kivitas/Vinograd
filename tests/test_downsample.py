@@ -85,6 +85,7 @@ def synthetic_data(rows, seed=11):
         "channels": channels,
         "warnings": ["Sequence discontinuities occur before 1 recorded samples."],
         "artifacts": {"telemetry": "Imported recording", "events": "Absent", "status": "Absent", "track": "Absent"},
+        "integrity": {"status": "unverified", "message": "In-memory recording; no checksums.", "files": []},
         "events": [{"time": times[rows // 4], "timestamp_us": str(stamps[rows // 4]), "label": "Synthetic mark"}],
         "status": None,
         "track": None,

@@ -26,6 +26,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -132,16 +133,21 @@ int cmd_run(int argc, char **argv) {
      * interlock policy (full profile: yes; none: no). */
     bool arm_switch = false;
     bool realtime = false;
+    bool hardware_flag = false;
+    std::string ack;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
         if (a == "--arm") arm_switch = true;
         else if (a == "--realtime") realtime = true;
+        else if (a == "--hardware") hardware_flag = true;
+        else if (a == "--ack" && i + 1 < argc) ack = argv[++i];
     }
 
     if (scenario_path.empty() || output_path.empty())
         fail_json(2, "usage:sim-engine run --scenario PATH --output PATH [--format csv|jsonl] "
                      "[--steps N] [--record BIN] [--geojson PATH] [--events JSON] "
                      "[--actuator CSV] [--arm] [--realtime] [--backend null|serial|linux] "
+                     "[--hardware --ack \"I have read docs/safety.md\"] "
                      "[--hardware-config config/hardware.json] [--serial-device DEV] [--baud N]");
     if (format != "csv" && format != "jsonl") fail_json(2, "format_must_be_csv_or_jsonl");
 
@@ -194,9 +200,34 @@ int cmd_run(int argc, char **argv) {
     }
     hal_backend_t *backend = nullptr;
     if (bcfg.kind != HAL_BACKEND_NULL || backend_asked) {
+        if (bcfg.kind != HAL_BACKEND_NULL) {
+            /* Fail closed. A real output needs all of: the hardware build
+             * feature, the runtime --hardware opt-in, an operator ack typed at
+             * a TTY, the full interlock policy, and a bounded run length.
+             * --realtime is a timing mode and is independent of this gate. */
+            if (!HAL_BACKEND_HARDWARE_COMPILED) {
+                fail_json(78, "no hardware backend compiled; build with "
+                              "VINOGRAD_HARDWARE=1 (see docs/safety.md)");
+            }
+            if (!hardware_flag) fail_json(2, "hardware_output_requires:--hardware");
+            if (ack != "I have read docs/safety.md")
+                fail_json(2, "hardware_output_requires:--ack \"I have read docs/safety.md\"");
+            if (!isatty(STDIN_FILENO))
+                fail_json(2, "hardware_output_requires:an_interactive_TTY_for_ack");
+            if (!scenario.interlock_arm_switch || !scenario.interlock_health ||
+                !scenario.interlock_abort_on_unsafe || !scenario.interlock_geofence ||
+                !scenario.interlock_over_g)
+                fail_json(2, "hardware_output_requires_full_interlocks");
+            if (static_cast<double>(total) * static_cast<double>(scenario.step_us) >
+                HAL_ACT_MAX_RUN_DURATION_S * 1e6)
+                fail_json(2, "run_exceeds_HAL_ACT_MAX_RUN_DURATION_S");
+        }
         char berr[256];
         backend = hal_backend_open(&bcfg, berr, sizeof(berr));
-        if (!backend) fail_json(2, std::string("backend_open_failed:") + berr);
+        if (!backend) {
+            const int code = (bcfg.kind != HAL_BACKEND_NULL && !HAL_BACKEND_HARDWARE_COMPILED) ? 78 : 2;
+            fail_json(code, std::string("backend_open_failed:") + berr);
+        }
     }
 
     std::ofstream act;

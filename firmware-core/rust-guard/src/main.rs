@@ -3,8 +3,8 @@
 //! Subcommands:
 //!   validate <csv|-> [--strict]   schema/range/monotonic validation
 //!   keygen --out PATH             generate a 32-byte key (0600, hex)
-//!   seal --key K --in CSV --out TSE   AES-256-CTR + HMAC envelope
-//!   open --key K --in TSE --out CSV   verify tag, then decrypt
+//!   seal --key K --in CSV --out TSE   ChaCha20-Poly1305 envelope (format 2)
+//!   open --key K --in TSE --out CSV   authenticate then decrypt (legacy 0/1 read-only)
 //!   audit --in CSV --out JSONL        build tamper-evident hash chain
 //!   verify-audit <JSONL>              verify a chain
 //!   stress [--messages N --threads T] concurrent authenticated messaging
@@ -79,9 +79,9 @@ fn load_key(path: &str) -> [u8; 32] {
     key
 }
 
-fn random_nonce() -> [u8; 16] {
+fn random_nonce() -> [u8; crypto::AEAD_NONCE_LEN] {
     // /dev/urandom is the only randomness source used outside tests.
-    let mut nonce = [0u8; 16];
+    let mut nonce = [0u8; crypto::AEAD_NONCE_LEN];
     let mut f = fs::File::open("/dev/urandom").unwrap_or_else(|_| fail(2, "no_urandom"));
     f.read_exact(&mut nonce)
         .unwrap_or_else(|_| fail(2, "urandom_short_read"));
@@ -166,22 +166,87 @@ fn cmd_seal(args: &[String]) -> i32 {
     let out_path = arg_value(args, "--out").unwrap_or_else(|| fail(2, "missing --out"));
     let key = load_key(&key_path);
     let plaintext = read_input(&in_path);
-    let sealed = crypto::seal(&key, random_nonce(), &plaintext);
-    let mut blob = Vec::with_capacity(4 + 1 + 16 + 4 + sealed.ciphertext.len() + 32);
+    let sealed = crypto::seal_aead(&key, random_nonce(), &plaintext)
+        .unwrap_or_else(|_| fail(2, "seal_failed"));
+    let mut blob = Vec::with_capacity(
+        4 + 1 + crypto::AEAD_NONCE_LEN + 4 + sealed.ciphertext.len() + crypto::AEAD_TAG_LEN,
+    );
     blob.extend_from_slice(crypto::ENVELOPE_MAGIC);
-    blob.push(1);
+    blob.push(crypto::ENVELOPE_VERSION_AEAD);
     blob.extend_from_slice(&sealed.nonce);
     blob.extend_from_slice(&(sealed.ciphertext.len() as u32).to_le_bytes());
     blob.extend_from_slice(&sealed.ciphertext);
     blob.extend_from_slice(&sealed.tag);
     fs::write(&out_path, &blob).unwrap_or_else(|_| fail(2, "cannot_write_sealed"));
     println!(
-        "{{\"sealed\":\"{}\",\"plaintext_bytes\":{},\"ciphertext_bytes\":{}}}",
+        "{{\"sealed\":\"{}\",\"plaintext_bytes\":{},\"ciphertext_bytes\":{},\"envelope\":\"chacha20poly1305\",\"version\":2}}",
         out_path,
         plaintext.len(),
         blob.len()
     );
     0
+}
+
+/// Decode an envelope. Returns (plaintext, used_legacy_format).
+/// Errors map to the CLI exit code: "integrity_check_failed" is exit 3,
+/// every structural error is exit 2.
+fn decode_envelope(key: &[u8; 32], blob: &[u8]) -> Result<(Vec<u8>, bool), &'static str> {
+    if blob.len() < 4 + 1 + 4 + crypto::AEAD_TAG_LEN || &blob[..4] != crypto::ENVELOPE_MAGIC {
+        return Err("bad_envelope_magic");
+    }
+    match blob[4] {
+        crypto::ENVELOPE_VERSION_AEAD => {
+            let len_offset = 5 + crypto::AEAD_NONCE_LEN;
+            let header = len_offset + 4;
+            if blob.len() < header + crypto::AEAD_TAG_LEN {
+                return Err("bad_envelope_length");
+            }
+            let mut nonce = [0u8; crypto::AEAD_NONCE_LEN];
+            nonce.copy_from_slice(&blob[5..len_offset]);
+            let len = u32::from_le_bytes([
+                blob[len_offset],
+                blob[len_offset + 1],
+                blob[len_offset + 2],
+                blob[len_offset + 3],
+            ]) as usize;
+            if blob.len() != header + len + crypto::AEAD_TAG_LEN {
+                return Err("bad_envelope_length");
+            }
+            let mut tag = [0u8; crypto::AEAD_TAG_LEN];
+            tag.copy_from_slice(&blob[header + len..]);
+            let sealed = crypto::SealedAead {
+                nonce,
+                ciphertext: blob[header..header + len].to_vec(),
+                tag,
+            };
+            crypto::open_aead(key, &sealed)
+                .map(|plain| (plain, false))
+                .map_err(|_| "integrity_check_failed")
+        }
+        version @ (0 | crypto::ENVELOPE_VERSION_LEGACY) => {
+            let header = 4 + 1 + 16 + 4;
+            if blob.len() < header + 32 {
+                return Err("bad_envelope_length");
+            }
+            let mut nonce = [0u8; 16];
+            nonce.copy_from_slice(&blob[5..21]);
+            let len = u32::from_le_bytes([blob[21], blob[22], blob[23], blob[24]]) as usize;
+            if blob.len() != header + len + 32 {
+                return Err("bad_envelope_length");
+            }
+            let mut tag = [0u8; 32];
+            tag.copy_from_slice(&blob[header + len..]);
+            let sealed = crypto::Sealed {
+                nonce,
+                ciphertext: blob[header..header + len].to_vec(),
+                tag,
+            };
+            crypto::legacy_open(key, &sealed, version)
+                .map(|plain| (plain, true))
+                .map_err(|_| "integrity_check_failed")
+        }
+        _ => Err("unsupported_envelope_version"),
+    }
 }
 
 fn cmd_open(args: &[String]) -> i32 {
@@ -191,33 +256,29 @@ fn cmd_open(args: &[String]) -> i32 {
     let out_path = arg_value(args, "--out").unwrap_or_else(|| fail(2, "missing --out"));
     let key = load_key(&key_path);
     let blob = read_input(&in_path);
-    if blob.len() < 4 + 1 + 16 + 4 + 32 || &blob[..4] != crypto::ENVELOPE_MAGIC {
-        fail(2, "bad_envelope_magic");
-    }
-    if blob[4] != 1 {
-        fail(2, "unsupported_envelope_version");
-    }
-    let mut nonce = [0u8; 16];
-    nonce.copy_from_slice(&blob[5..21]);
-    let len = u32::from_le_bytes([blob[21], blob[22], blob[23], blob[24]]) as usize;
-    if blob.len() != 25 + len + 32 {
-        fail(2, "bad_envelope_length");
-    }
-    let ciphertext = blob[25..25 + len].to_vec();
-    let mut tag = [0u8; 32];
-    tag.copy_from_slice(&blob[25 + len..]);
-    let sealed = crypto::Sealed {
-        nonce,
-        ciphertext,
-        tag,
-    };
-    match crypto::open(&key, &sealed) {
-        Ok(plain) => {
+    match decode_envelope(&key, &blob) {
+        Ok((plain, legacy)) => {
             fs::write(&out_path, &plain).unwrap_or_else(|_| fail(2, "cannot_write_plaintext"));
-            println!("{{\"opened\":\"{}\",\"bytes\":{}}}", out_path, plain.len());
+            if legacy {
+                eprintln!(
+                    "warning=deprecated_envelope_format read-only AES-256-CTR+HMAC; reseal to upgrade to format 2"
+                );
+                println!(
+                    "{{\"opened\":\"{}\",\"bytes\":{},\"deprecated_format\":true}}",
+                    out_path,
+                    plain.len()
+                );
+            } else {
+                println!(
+                    "{{\"opened\":\"{}\",\"bytes\":{},\"envelope\":\"chacha20poly1305\"}}",
+                    out_path,
+                    plain.len()
+                );
+            }
             0
         }
-        Err(_) => fail(3, "integrity_check_failed"),
+        Err("integrity_check_failed") => fail(3, "integrity_check_failed"),
+        Err(other) => fail(2, other),
     }
 }
 
@@ -339,4 +400,109 @@ fn main() {
         other => fail(2, &format!("unknown_subcommand:{other}")),
     };
     exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEY: [u8; 32] = [0x24u8; 32];
+
+    fn aead_blob(plaintext: &[u8]) -> Vec<u8> {
+        let sealed =
+            crypto::seal_aead(&KEY, [6u8; crypto::AEAD_NONCE_LEN], plaintext).expect("seal");
+        let mut blob = Vec::new();
+        blob.extend_from_slice(crypto::ENVELOPE_MAGIC);
+        blob.push(crypto::ENVELOPE_VERSION_AEAD);
+        blob.extend_from_slice(&sealed.nonce);
+        blob.extend_from_slice(&(sealed.ciphertext.len() as u32).to_le_bytes());
+        blob.extend_from_slice(&sealed.ciphertext);
+        blob.extend_from_slice(&sealed.tag);
+        blob
+    }
+
+    fn legacy_blob(plaintext: &[u8], version: u8) -> Vec<u8> {
+        let sealed = crypto::legacy_seal_version(&KEY, [4u8; 16], plaintext, version);
+        let mut blob = Vec::new();
+        blob.extend_from_slice(crypto::ENVELOPE_MAGIC);
+        blob.push(version);
+        blob.extend_from_slice(&sealed.nonce);
+        blob.extend_from_slice(&(sealed.ciphertext.len() as u32).to_le_bytes());
+        blob.extend_from_slice(&sealed.ciphertext);
+        blob.extend_from_slice(&sealed.tag);
+        blob
+    }
+
+    #[test]
+    fn aead_envelope_roundtrip() {
+        let blob = aead_blob(b"telemetry,1,2,3\n");
+        assert_eq!(blob[4], crypto::ENVELOPE_VERSION_AEAD);
+        let (plain, legacy) = decode_envelope(&KEY, &blob).expect("decode");
+        assert_eq!(plain, b"telemetry,1,2,3\n");
+        assert!(!legacy);
+    }
+
+    #[test]
+    fn aead_tamper_and_version_edits_are_rejected() {
+        let blob = aead_blob(b"telemetry");
+        // Flip one ciphertext byte.
+        let mut bad = blob.clone();
+        let cipher_index = 5 + crypto::AEAD_NONCE_LEN + 4;
+        bad[cipher_index] ^= 0x01;
+        assert!(decode_envelope(&KEY, &bad).is_err());
+        // Flip one tag byte.
+        let mut bad_tag = blob.clone();
+        let last = bad_tag.len() - 1;
+        bad_tag[last] ^= 0x01;
+        assert_eq!(
+            decode_envelope(&KEY, &bad_tag),
+            Err("integrity_check_failed")
+        );
+        // Wrong key.
+        assert_eq!(
+            decode_envelope(&[0u8; 32], &blob),
+            Err("integrity_check_failed")
+        );
+        // Version byte edit to an unknown version.
+        let mut unknown = blob.clone();
+        unknown[4] = 9;
+        assert_eq!(
+            decode_envelope(&KEY, &unknown),
+            Err("unsupported_envelope_version")
+        );
+        // Version byte downgrade to a legacy version is never accepted.
+        for version in [0u8, crypto::ENVELOPE_VERSION_LEGACY] {
+            let mut downgraded = blob.clone();
+            downgraded[4] = version;
+            assert!(decode_envelope(&KEY, &downgraded).is_err());
+        }
+        // Bad magic and truncated bodies.
+        let mut bad_magic = blob.clone();
+        bad_magic[0] = b'X';
+        assert_eq!(decode_envelope(&KEY, &bad_magic), Err("bad_envelope_magic"));
+        assert_eq!(
+            decode_envelope(&KEY, &blob[..20]),
+            Err("bad_envelope_magic")
+        );
+        assert_eq!(
+            decode_envelope(&KEY, &blob[..blob.len() - 1]),
+            Err("bad_envelope_length")
+        );
+    }
+
+    #[test]
+    fn legacy_envelopes_remain_readable_and_are_flagged() {
+        for version in [0u8, crypto::ENVELOPE_VERSION_LEGACY] {
+            let blob = legacy_blob(b"old sealed telemetry", version);
+            let (plain, legacy) = decode_envelope(&KEY, &blob).expect("legacy decode");
+            assert_eq!(plain, b"old sealed telemetry");
+            assert!(legacy);
+        }
+        let mut tampered = legacy_blob(b"old sealed telemetry", 1);
+        tampered[30] ^= 0x01;
+        assert_eq!(
+            decode_envelope(&KEY, &tampered),
+            Err("integrity_check_failed")
+        );
+    }
 }

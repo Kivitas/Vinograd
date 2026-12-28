@@ -18,4 +18,4 @@ Only the latest `main` branch is supported. Security fixes land on `main`; there
 
 ## Scope note
 
-Vinograd is a ground simulation experiment. It is not flight software, and it is not certified for use in any safety-critical or real-hardware control role. Reports about the simulation, offline review tooling, and the build and CI setup are welcome.
+Vinograd is a ground simulation experiment. It is not flight software, and it is not certified for use in any safety-critical or real-hardware control role. The default build contains no hardware output. Serial and Linux sysfs output exist only in an opt-in hardware build and require `--hardware --ack` at a TTY with full interlocks; see [docs/safety.md](docs/safety.md). Reports about the simulation, offline review tooling, safety controls, and the build and CI setup are welcome.

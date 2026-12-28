@@ -1,15 +1,15 @@
 {
   "name": "vinograd-simulated-aerospace-telemetry-platform",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "schema_version": "4.0",
   "license": "LGPL-3.0-or-later",
   "copyright": "Copyright (C) 2026 kivitas",
-  "mode": "ground-based simulation experiment; guidance and actuators are simulated and interlocked, never connected to a real vehicle",
+  "mode": "ground-based simulation experiment; guidance and actuators are simulated with interlocks always full; the default build has no hardware output; serial/sysfs output is an opt-in hardware build with runtime acknowledgement",
   "languages": {
-    "C": "firmware-core/c-hal (sensor HAL, power/thermal model, boot diagnostics, watchdog, CRC, actuator interlocks, panel buttons)",
+    "C": "firmware-core/c-hal (sensor HAL, power/thermal model, boot diagnostics, watchdog, CRC, actuator interlocks/clamps, panel buttons; serial/sysfs backends only in the opt-in hardware build)",
     "C++": "simulation/cpp-engine (SimClock, DigitalTwin, EventEngine, flight computer + plant, TSR1 recorder)",
-    "Rust": "firmware-core/rust-guard (telemetry+actuator validation, AES-256-CTR+HMAC envelopes, audit chain, frames, stress)",
-    "Python": "simulation/python-scenarios, tools, ai (scenarios, local OSM PBF ingest, SQLite, analytics, reports, vinograd CLI, device simulator)",
+    "Rust": "firmware-core/rust-guard (telemetry+actuator validation, AEAD envelope, audit chain, frames, stress)",
+    "Python": "simulation/python-scenarios, tools, ai (scenarios, local OSM PBF ingest, SQLite, analytics, reports, vinograd CLI, offline reviewer, device simulator)",
     "Go": "host-services/go-orchestrator (health, aggregation, process supervision, device link client)",
     "Java": "host-services/java-supervisory (independent report, RBAC, audit, flight-authority interlock)",
     "TypeScript": "host-services/typescript-tooling (schema codegen, telemetry/actuator validators, acceptance gate)",
@@ -22,13 +22,15 @@
     "acceptance": "make acceptance",
     "benchmark": "make bench",
     "console": "python3 tools/vinograd.py",
-    "run": "python3 tools/vinograd.py run --guidance --arm --duration 40"
+    "run": "python3 tools/vinograd.py run --guidance --arm --duration 40",
+    "offline_review": "python3 tools/vinograd_offline.py view examples/offline --output build/offline-demo/review.html",
+    "hardware_build": "make hardware-build && make hardware-test"
   },
   "verification": {
     "unit": [
       "C HAL tests",
-      "199 Python tests",
-      "Rust #[test] suite (13 tests)"
+      "240 Python tests",
+      "Rust #[test] suite (41 tests)"
     ],
     "self_tests": [
       "sim-engine selftest (54 checks)",
@@ -42,12 +44,11 @@
     "dependencies": "tests/dependency_audit.sh"
   },
   "explicitly_not_included": [
-    "dashboard or graphical UI (command-line console only)",
-    "GPIO/PWM/SBUS output to real actuators",
+    "dashboard or graphical UI (command-line console only; the offline review page is a standalone HTML file)",
+    "hardware output in the default build (serial/sysfs backends exist only in the opt-in hardware build; see docs/safety.md)",
     "board support package for a specific motherboard (hal.h is the contract)",
     "gRPC/MQTT/Kafka/Redis/TLS adapters (interfaces specified, not implemented)",
     "trained ML models (backends detected and reported, baseline is deterministic)",
-    "verified container build (Docker unavailable in the authoring environment; files only)",
     "flight certification evidence of any kind"
   ]
 }

@@ -1,10 +1,15 @@
 # Hardware output: backends, BSP and node firmware
 
-**Experimental hardware.** Everything on this page can energise real
-pins. Read `LICENSE` (NOTICE FOR AEROSPACE USE) before connecting
-anything that can burn, spin or deploy, and never drive an igniter
-directly from a logic pin — use a rated driver stage your own bench
-design provides.
+**Experimental hardware, opt-in only.** Read [safety](safety.md) and
+`LICENSE` (NOTICE FOR AEROSPACE USE) before connecting anything that can
+burn, spin or deploy, and never drive an igniter directly from a logic
+pin — use a rated driver stage your own bench design provides.
+
+**The default `make` build has no hardware output.** It compiles only the
+`null` backend. Serial and Linux sysfs backends live behind
+`-DVINOGRAD_HARDWARE=1` (Makefile: `make hardware-build`, built into
+`build/hardware/`). ``make hardware-test`` compiles and tests them against a
+fake transport (PTY and fake sysfs).
 
 ## Layers
 
@@ -25,28 +30,34 @@ centred, parachute channel fully out (2000 µs), igniter/arm LOW.
 ## Selecting a backend
 
 ```bash
-# simulation only (default)
+# simulation only (default build, null backend)
 python3 tools/vinograd.py run --anchor 43.7384,7.4246 --duration 40 --guidance --arm
 
-# ESP32/Arduino node over USB serial
-python3 tools/vinograd.py run --anchor 43.7384,7.4246 --duration 40 --guidance --arm \
-        --backend serial --hardware-config config/hardware.json
+# hardware build required for serial or Linux output:
+#   make hardware-build   (builds build/hardware/sim-engine)
+# then, from an interactive TTY, opt in explicitly:
+./build/hardware/sim-engine run --scenario build/vinograd/mission.json \
+        --output build/vinograd/telemetry.csv --actuator build/vinograd/actuator.csv \
+        --backend serial --hardware --ack "I have read docs/safety.md" \
+        --hardware-config config/hardware.json
 
-# direct PWM/GPIO on a Linux SBC
-python3 tools/vinograd.py run --anchor 43.7384,7.4246 --duration 40 --guidance --arm \
-        --backend linux --hardware-config config/hardware.json
-
-# everything available, nothing gated
-python3 tools/vinograd.py run --anchor 43.7384,7.4246 --duration 40 \
-        --guidance --interlocks none --backend serial \
+./build/hardware/sim-engine run --scenario build/vinograd/mission.json \
+        --output build/vinograd/telemetry.csv --actuator build/vinograd/actuator.csv \
+        --backend linux --hardware --ack "I have read docs/safety.md" \
         --hardware-config config/hardware.json
 ```
 
+`tools/vinograd.py run` accepts `--hardware` and `--ack` too, but it forwards
+the run to `build/bin/sim-engine`, which is the default build and refuses
+non-null backends with exit code 78 and "no hardware backend compiled".
+`--realtime` is a timing mode and is independent of the hardware gate.
+Interlocks are always `full`; `--interlocks none` was removed in 4.0.0.
+
 Engine flags mirror the console: `--backend`, `--hardware-config`,
 `--serial-device`, `--baud`. `make hardware-check` validates the BSP
-config, the serial device's presence and the frame CRCs without
-energising anything (`--probe` additionally pressure-tests a serial
-node with the safe frame only).
+config and runs the default-build boundary test (null backend only, no
+hardware symbols); `make hardware-test` compiles and tests the serial and
+sysfs backends against a PTY and a fake sysfs tree.
 
 ## BSP: config/hardware.json
 

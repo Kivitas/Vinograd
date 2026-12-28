@@ -21,7 +21,8 @@ from test_offline_review import csp_directives, node_playwright, sha256_source  
 
 BUNDLES = ROOT / "tests" / "fixtures" / "bundles"
 DEMO = ROOT / "examples" / "offline"
-PURE_BLOCK = re.compile(r"// BEGIN pure functions[^\n]*\n(.*?)// END pure functions", re.DOTALL)
+REVIEW_SOURCES = ROOT / "tools" / "offline_review"
+ESBUILD = REVIEW_SOURCES / "node_modules" / "esbuild"
 DATA_BLOCK = re.compile(r'<script type="application/json" id="review-data">(.*?)</script>', re.DOTALL)
 CODE_BLOCK = re.compile(r"<script>(.*?)</script>", re.DOTALL)
 KEYS = ["altitude_m", "roll_deg", "mach"]
@@ -46,17 +47,24 @@ def embedded(page):
     return json.loads(DATA_BLOCK.search(page).group(1))
 
 
-@unittest.skipUnless(shutil.which("node"), "Node is not available")
+@unittest.skipUnless(shutil.which("node") and ESBUILD.exists(),
+                     "Node and esbuild are needed (npm ci --prefix tools/offline_review)")
 class ViewerFunctionTest(unittest.TestCase):
-    """The layout and fragment parsers, run in Node straight from the viewer source."""
+    """The layout and fragment parsers, run in Node straight from the viewer source (src/format.ts)."""
 
     def call(self, function, arguments):
-        block = PURE_BLOCK.search(review.TEMPLATE.read_text(encoding="utf-8")).group(1)
-        program = (block + f"\nconst calls = JSON.parse(require('fs').readFileSync(0, 'utf8'));\n"
-                   f"console.log(JSON.stringify(calls.map(args => {function}(...args))));\n")
+        program = (
+            "const { buildSync } = require(process.argv[1]);\n"
+            "const [bundle] = buildSync({ entryPoints: [process.argv[2]], bundle: true, format: 'cjs',"
+            " platform: 'node', write: false, logLevel: 'error' }).outputFiles;\n"
+            "const module = { exports: {} };\n"
+            "new Function('module', 'exports', bundle.text)(module, module.exports);\n"
+            "const calls = JSON.parse(require('fs').readFileSync(0, 'utf8'));\n"
+            f"console.log(JSON.stringify(calls.map(args => module.exports.{function}(...args))));\n"
+        )
         result = subprocess.run(
-            [shutil.which("node"), "-e", program], input=json.dumps(arguments),
-            capture_output=True, text=True, timeout=60, check=False,
+            [shutil.which("node"), "-e", program, str(ESBUILD), str(REVIEW_SOURCES / "src" / "format.ts")],
+            input=json.dumps(arguments), capture_output=True, text=True, timeout=60, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -113,7 +121,9 @@ class ViewerFunctionTest(unittest.TestCase):
 
     def test_only_the_fragment_of_the_url_is_read(self):
         code = CODE_BLOCK.search(review.TEMPLATE.read_text(encoding="utf-8")).group(1)
-        self.assertEqual(set(re.findall(r"\blocation\b(?:\.\w+)?", code)), {"location.hash"})
+        # location.href is only copied (Copy link) and shown, never parsed into page state.
+        self.assertEqual(set(re.findall(r"\blocation\b(?:\.\w+)?", code)), {"location.hash", "location.href"})
+        self.assertEqual(len(re.findall(r"\blocation\.href\b", code)), 1)
         for forbidden in ("innerHTML", "insertAdjacentHTML", "document.URL", "documentURI", "eval("):
             self.assertNotIn(forbidden, code)
 

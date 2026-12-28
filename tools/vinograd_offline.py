@@ -44,6 +44,16 @@ from report import REPORT_SCHEMA, validate_schema, write_pdf_lines
 TEMPLATE = Path(__file__).with_name("offline_review") / "viewer.html"
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "telemetry.fields.json"
 VERSION = 1
+
+
+def app_version() -> str:
+    """Application version from the sibling VERSION file, or "unknown" in a standalone package."""
+    try:
+        return (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "unknown"
+
+
 UNIT_FACTORS = {"m/s": 1.0, "km/h": 3.6}
 DEFAULT_KEEP = 3
 REPORT_FILES = ("report.json", "report.csv", "report.md", "report.pdf")
@@ -284,6 +294,18 @@ def load_bundle(source: Path) -> dict[str, Any]:
         raise ReviewError("unsupported time reference; expected utc_epoch_us")
 
     telemetry = bundle_file(root, manifest.get("telemetry")) if is_bundle else source
+    artifact_paths: dict[str, str] = {}
+    if is_bundle:
+        for field in ("telemetry", "events", "status", "track"):
+            value = manifest.get(field)
+            if isinstance(value, str):
+                artifact_paths[field] = value
+    integrity = (
+        verify_integrity(root, manifest, artifact_paths) if is_bundle
+        else {"status": "unverified",
+              "message": "A bare CSV has no manifest checksum map; integrity is unverified.",
+              "files": []}
+    )
     warnings: list[str] = []
     timestamps, sequences, gaps, channels = read_telemetry(
         telemetry, {field["name"]: field for field in schema["fields"]}, warnings,
@@ -330,6 +352,7 @@ def load_bundle(source: Path) -> dict[str, Any]:
         "channels": channels,
         "warnings": warnings,
         "artifacts": artifacts,
+        "integrity": integrity,
         **optional,
     }
 
@@ -395,6 +418,54 @@ def content_security_policy(page: str) -> str:
         "base-uri 'none'",
         "form-action 'none'",
     ])
+
+
+def verify_integrity(root: Path, manifest: dict[str, Any], paths: dict[str, str]) -> dict[str, Any]:
+    """Check the optional manifest ``files`` SHA-256 map against the bundle files."""
+    files = manifest.get("files")
+    entries: list[dict[str, Any]] = []
+    if not isinstance(files, dict):
+        for rel in paths.values():
+            entries.append({"path": rel, "status": "unverified"})
+        return {
+            "status": "unverified",
+            "message": "Manifest has no files checksum map; bundle integrity is unverified.",
+            "files": entries,
+        }
+    status = "verified"
+    for rel in paths.values():
+        expected = files.get(rel)
+        if not isinstance(expected, str) or len(expected) != 64:
+            entries.append({"path": rel, "status": "unverified"})
+            if status == "verified":
+                status = "unverified"
+            continue
+        try:
+            digest = hashlib.sha256(bundle_file(root, rel).read_bytes()).hexdigest()
+        except (OSError, ReviewError):
+            digest = ""
+        if digest == expected.lower():
+            entries.append({"path": rel, "status": "verified"})
+        else:
+            entries.append({"path": rel, "status": "mismatch",
+                            "expected": expected.lower(), "actual": digest})
+            status = "mismatch"
+    messages = {
+        "verified": "All listed files match their SHA-256 checksums.",
+        "unverified": "Some files are not listed in the manifest checksum map; integrity is unverified.",
+        "mismatch": "At least one file does not match its manifest SHA-256 checksum.",
+    }
+    return {"status": status, "message": messages[status], "files": entries}
+
+
+def strip_location(data: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy with the recorded track and its attribution removed."""
+    stripped = dict(data)
+    stripped["track"] = None
+    stripped["track_attribution"] = "Location stripped"
+    stripped["artifacts"] = {**data["artifacts"], "track": "Removed (--strip-location)"}
+    stripped["warnings"] = [*data["warnings"], "Track coordinates were removed (--strip-location)."]
+    return stripped
 
 
 def checked_template() -> str:
@@ -607,6 +678,9 @@ def page_data(
         "notes": notes,
         "warnings": data["warnings"],
         "artifacts": data["artifacts"],
+        "integrity": data.get("integrity") or {
+            "status": "unverified", "message": "Bundle integrity was not checked.", "files": [],
+        },
         "events": data["events"],
         "status": data["status"],
         "track": data["track"],
@@ -1147,7 +1221,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     view = commands.add_parser("view", help="write a standalone HTML viewer")
-    export = commands.add_parser("export", help="publish JSON, CSV, Markdown and PDF")
+    export = commands.add_parser("export", help="publish JSON, CSV, Markdown and PDF, or MCAP/Parquet")
     ingest = commands.add_parser("import", help="save a completed recording in a local SQLite archive")
     for command in (view, export, ingest):
         command.add_argument("input", type=Path, help="bundle directory, manifest.json or legacy CSV")
@@ -1158,7 +1232,14 @@ def main(argv: list[str] | None = None) -> int:
     view.add_argument("--compare", type=Path, metavar="INPUT",
                       help="a second recording, drawn dashed over the first on elapsed time; "
                            "the budget is split between the two")
+    view.add_argument("--strip-location", action="store_true",
+                      help="remove the recorded track from the page (and from the --compare run) before writing it")
     export.add_argument("--output", type=Path, required=True)
+    export.add_argument("--format", choices=("report", "mcap", "parquet"), default="report",
+                        help="report: JSON/CSV/Markdown/PDF directory (default); "
+                             "mcap or parquet: one file for the whole recording")
+    export.add_argument("--strip-location", action="store_true",
+                        help="remove the recorded track from the report artifacts")
     export.add_argument("--start", type=float, help="start of analysis window in elapsed seconds")
     export.add_argument("--end", type=float, help="end of analysis window in elapsed seconds")
     export.add_argument("--speed-unit", choices=UNIT_FACTORS, default="m/s")
@@ -1171,6 +1252,8 @@ def main(argv: list[str] | None = None) -> int:
     result: dict[str, Any]
     try:
         data = load_bundle(args.input)
+        if getattr(args, "strip_location", False):
+            data = strip_location(data)
         if args.command == "import":
             stage = "save recording"
             destination = protected_destination(args.input, args.database)
@@ -1186,11 +1269,25 @@ def main(argv: list[str] | None = None) -> int:
                 if args.compare is not None:
                     stage = "import comparison recording"
                     other = load_bundle(args.compare)
+                    if args.strip_location:
+                        other = strip_location(other)
                     stage = "create viewer"
                     protected_destination(args.compare, args.output)
                     notices = [f"Run B: {warning}" for warning in other["warnings"]]
                 result["page"] = write_view(data, destination, args.budget_mb, other)
+            elif args.format in ("mcap", "parquet"):
+                stage = f"export {args.format}"
+                if (args.start is not None or args.end is not None
+                        or args.speed_unit != "m/s" or args.keep != DEFAULT_KEEP):
+                    raise ReviewError(
+                        f"--format {args.format} exports the whole recording; "
+                        "do not pass --start, --end, --speed-unit or --keep"
+                    )
+                from vinograd_extras import write_interchange
+                write_interchange(data, destination, args.format, app_version())
+                result["format"] = args.format
             else:
+                stage = "export report"
                 notices = publish_export(data, destination, args.start, args.end, args.speed_unit, args.keep)
     except (OSError, ValueError, OverflowError, RuntimeError, csv.Error, sqlite3.Error) as error:
         print(f"vinograd offline: {stage}: {error}", file=sys.stderr)

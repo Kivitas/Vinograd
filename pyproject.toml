@@ -1,8 +1,13 @@
 [project]
 name = "vinograd"
-version = "3.1.0"
+version = "4.0.0"
 requires-python = ">=3.11"
 dependencies = []
+
+[project.optional-dependencies]
+# Interchange exports: MCAP reading/validation and Parquet writing. Neither is
+# needed for view, report export or test runs.
+extras = ["mcap", "pyarrow"]
 
 [dependency-groups]
 dev = ["ruff", "mypy"]
@@ -19,6 +24,8 @@ select = ["E", "F", "W", "B", "S", "SIM", "UP", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 # Tests and the spike launch node/Playwright with argv lists they build themselves.
 "tests/**" = ["S101", "S603"]
+# Browser-check expressions are embedded JavaScript; long lines are clearer unsplit.
+"tests/test_viewer_e2e.py" = ["E501"]
 "tools/viewer_spike.py" = ["S603"]
 # Written by the codegen step (make codegen); do not reformat by hand.
 "tools/generated_*.py" = ["E501"]
@@ -26,7 +33,7 @@ select = ["E", "F", "W", "B", "S", "SIM", "UP", "RUF"]
 [tool.mypy]
 strict = true
 files = [
-    "tools/vinograd_offline.py", "tools/report.py", "tools/validate_bundle.py",
+    "tools/vinograd_offline.py", "tools/vinograd_extras.py", "tools/report.py", "tools/validate_bundle.py",
     "tools/bench_stats.py", "tools/offline_bench_ab.py", "tools/offline_bench_worker.py",
 ]
 

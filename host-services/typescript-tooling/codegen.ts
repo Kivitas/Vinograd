@@ -118,7 +118,7 @@ function cHeader(schema: Schema, def: SchemaDef): string {
   ].join("\n");
 }
 
-function rustModule(schema: Schema, def: SchemaDef): string {
+function rustModule(schema: Schema, _def: SchemaDef): string {
   const fields = schema.fields;
   const floats = fields.filter((f) => f.type === "f64" && f.min !== undefined);
   const ints = fields.filter((f) => f.type !== "f64" && f.min !== undefined && f.name !== "seq");
@@ -148,7 +148,7 @@ function rustModule(schema: Schema, def: SchemaDef): string {
   ].join("\n");
 }
 
-function pythonModule(schema: Schema, def: SchemaDef): string {
+function pythonModule(schema: Schema, _def: SchemaDef): string {
   const fields = schema.fields;
   const floats = fields.filter((f) => f.type === "f64" && f.min !== undefined);
   const ints = fields.filter((f) => f.type !== "f64" && f.min !== undefined && f.name !== "seq");
@@ -248,7 +248,7 @@ function javaClass(schema: Schema, def: SchemaDef): string {
   ].join("\n");
 }
 
-function tsModule(schema: Schema, def: SchemaDef): string {
+function tsModule(schema: Schema, _def: SchemaDef): string {
   const fields = schema.fields;
   const floats = fields.filter((f) => f.type === "f64" && f.min !== undefined);
   const ints = fields.filter((f) => f.type !== "f64" && f.min !== undefined && f.name !== "seq");

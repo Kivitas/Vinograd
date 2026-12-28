@@ -32,8 +32,26 @@ static int slew(double *current, double target, double max_step) {
 
 void hal_actuator_init(hal_actuator_state_t *state) {
     memset(state, 0, sizeof(*state));
-    state->throttle_rate_pct_s = 150.0;
-    state->servo_rate_deg_s = 90.0;
+    state->throttle_rate_pct_s = HAL_ACT_MAX_THROTTLE_RATE_PCT_S;
+    state->servo_rate_deg_s = HAL_ACT_MAX_SERVO_RATE_DEG_S;
+}
+
+void hal_actuator_watchdog_kick(hal_actuator_state_t *state, double now_s) {
+    if (!state || !isfinite(now_s)) return;
+    state->watchdog_armed = 1;
+    state->watchdog_last_s = now_s;
+}
+
+uint32_t hal_actuator_watchdog_check(hal_actuator_state_t *state, double now_s) {
+    if (!state || !state->watchdog_armed || !isfinite(now_s)) return 0;
+    if (now_s - state->watchdog_last_s <= HAL_ACT_WATCHDOG_TIMEOUT_S) return 0;
+    /* Dead-man: cut throttle, centre every control surface. */
+    state->applied.throttle_pct = 0.0;
+    state->applied.tvc_pitch_deg = 0.0;
+    state->applied.tvc_yaw_deg = 0.0;
+    state->applied.fin_roll_deg = 0.0;
+    state->last_faults |= HAL_ACT_FAULT_WATCHDOG;
+    return HAL_ACT_FAULT_WATCHDOG;
 }
 
 void hal_actuator_reset_latch(hal_actuator_state_t *state) {
@@ -85,10 +103,10 @@ uint32_t hal_actuator_apply(hal_actuator_state_t *state,
 
     /* Range clamps: a request outside the physical envelope is limited
      * and reported, never silently accepted. */
-    double t_pitch = clamp(want->tvc_pitch_deg, -15.0, 15.0);
-    double t_yaw = clamp(want->tvc_yaw_deg, -15.0, 15.0);
-    double t_fin = clamp(want->fin_roll_deg, -45.0, 45.0);
-    double t_thr = clamp(want->throttle_pct, 0.0, 100.0);
+    double t_pitch = clamp(want->tvc_pitch_deg, -HAL_ACT_MAX_TVC_DEG, HAL_ACT_MAX_TVC_DEG);
+    double t_yaw = clamp(want->tvc_yaw_deg, -HAL_ACT_MAX_TVC_DEG, HAL_ACT_MAX_TVC_DEG);
+    double t_fin = clamp(want->fin_roll_deg, -HAL_ACT_MAX_FIN_DEG, HAL_ACT_MAX_FIN_DEG);
+    double t_thr = clamp(want->throttle_pct, 0.0, HAL_ACT_MAX_THROTTLE_PCT);
     double t_chute = clamp(want->parachute_pct, 0.0, 100.0);
     if (t_pitch != want->tvc_pitch_deg || t_yaw != want->tvc_yaw_deg ||
         t_fin != want->fin_roll_deg || t_thr != want->throttle_pct ||
@@ -110,6 +128,17 @@ uint32_t hal_actuator_apply(hal_actuator_state_t *state,
         state->applied.parachute_pct = t_chute;
     }
     if (!reached) faults |= HAL_ACT_FAULT_SLEW_LIMIT;
+
+    /* Hard total on-time clamp: once the motor has been driven for
+     * HAL_ACT_MAX_ON_TIME_S in a run, throttle is refused until reset. */
+    state->runtime_s += dt_s;
+    if (state->applied.throttle_pct > 0.0) {
+        state->throttle_on_time_s += dt_s;
+    }
+    if (state->throttle_on_time_s >= HAL_ACT_MAX_ON_TIME_S) {
+        state->applied.throttle_pct = 0.0;
+        faults |= HAL_ACT_FAULT_MAX_ON_TIME;
+    }
 
     state->last_faults = faults;
     return faults;

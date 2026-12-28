@@ -17,7 +17,10 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NPM_LOCK = ROOT / "host-services" / "typescript-tooling" / "package-lock.json"
+NPM_LOCKS = (
+    ROOT / "host-services" / "typescript-tooling" / "package-lock.json",
+    ROOT / "tools" / "offline_review" / "package-lock.json",  # build-time only (esbuild)
+)
 C_DIRS = ("firmware", "firmware-core", "simulation")
 C_SUFFIXES = {".c", ".h", ".cpp", ".hpp", ".ino"}
 COVERAGE = ("Covers Rust, Go, JavaScript and Python dependencies. "
@@ -32,8 +35,11 @@ def library(ecosystem: str, name: str, version: str) -> dict:
 
 def npm_components() -> list[dict]:
     out = []
-    for path, meta in json.loads(NPM_LOCK.read_text(encoding="utf-8"))["packages"].items():
-        if not path:
+    entries = []
+    for lock in NPM_LOCKS:
+        entries.extend(json.loads(lock.read_text(encoding="utf-8"))["packages"].items())
+    for path, meta in entries:
+        if not path or "version" not in meta:
             continue
         component = library("npm", path.rsplit("node_modules/", 1)[-1], meta["version"])
         if meta.get("dev"):
@@ -62,10 +68,15 @@ def go_components() -> list[dict]:
 
 def python_components(pyproject: dict) -> list[dict]:
     out = []
-    for requirement in pyproject["project"]["dependencies"]:
+    required = list(pyproject["project"]["dependencies"])
+    optional = [item for group in pyproject["project"].get("optional-dependencies", {}).values() for item in group]
+    for requirement in required + [item for item in optional if item not in required]:
         name = re.match(r"[A-Za-z0-9._-]+", requirement).group()
-        out.append({"type": "library", "bom-ref": f"pkg:pypi/{name}", "name": name,
-                    "purl": f"pkg:pypi/{name}", "description": requirement})
+        component = {"type": "library", "bom-ref": f"pkg:pypi/{name}", "name": name,
+                     "purl": f"pkg:pypi/{name}", "description": requirement}
+        if requirement in optional:
+            component["scope"] = "optional"
+        out.append(component)
     return out
 
 
@@ -95,7 +106,7 @@ def local_components(version: str, pyproject: dict) -> list[dict]:
         crate_version = tomllib.load(fh)["package"]["version"]
     python = pyproject["project"]["requires-python"]
     rows = [
-        ("rust-guard", "rust-guard", crate_version, "Rust std-only crate"),
+        ("rust-guard", "rust-guard", crate_version, "Rust: std-only validation plus pinned chacha20poly1305 AEAD"),
         ("c-hal", "c-hal (simulated sensors)", version, "C11, libc/libm only"),
         ("sim-engine", "sim-engine (C++ twin)", version, "C++17 stdlib/libm only"),
         ("go-orchestrator", "go-orchestrator", version, "Go standard library only"),

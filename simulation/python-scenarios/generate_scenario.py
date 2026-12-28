@@ -96,11 +96,14 @@ def _query_map_context(
 
 
 def _interlock_flags(profile: str) -> dict:
-    """Interlock policy flags for the engine. `full` keeps every rule;
-    `none` disables all four for headless/full-envelope experimentation."""
-    if profile not in ("full", "none"):
-        raise SystemExit(f"unknown interlock profile {profile!r}; expected full|none")
-    on = profile == "full"
+    """Interlock policy flags for the engine. `full` is the only supported
+    profile. `none` was removed in 4.0.0; interlocks cannot be disabled."""
+    if profile == "none":
+        raise SystemExit("--interlocks none was removed in 4.0.0 and cannot be re-enabled; "
+                         "interlocks are always full (see docs/safety.md)")
+    if profile != "full":
+        raise SystemExit(f"unknown interlock profile {profile!r}; expected full")
+    on = True
     return {
         "interlock_arm_switch": on,
         "interlock_health": on,
@@ -162,10 +165,9 @@ def build(args) -> dict:
         # getattr defaults keep programmatic callers (tests, other tools)
         # working when they build a namespace without the guidance knobs.
         "guidance_enabled": bool(getattr(args, "guidance", False)),
-        # Every protective rule is a policy flag. There is no hidden
-        # arming permission; legacy `allow_arming` is always emitted as
-        # true and ignored by the engine. InterlockPolicy::unlatched()
-        # (interlocks=none) switches the rules off for headless runs.
+        # Every protective rule is a policy flag, and all of them are on.
+        # Legacy `allow_arming` is always emitted as true and ignored by the
+        # engine. Switching the rules off is no longer possible.
         "allow_arming": True,
         **_interlock_flags(getattr(args, "interlocks", "full")),
         "dry_mass_kg": getattr(args, "dry_mass_kg", 18.0),
@@ -223,8 +225,8 @@ def main(argv=None) -> int:
     ap.add_argument("--allow-arming", action="store_true",
                     help="legacy flag, kept for scripts; arming is governed by --interlocks")
     ap.add_argument("--interlocks", choices=["full", "none"], default="full",
-                    help="full: switch+health+geofence+over-g required; "
-                         "none: no software gates (arms immediately, still simulated)")
+                    help="full (only supported value): switch+health+geofence+over-g. "
+                         "none was removed in 4.0.0 and exits with a tombstone message")
     ap.add_argument("--dry-mass-kg", type=float, default=18.0)
     ap.add_argument("--prop-mass-kg", type=float, default=6.0)
     ap.add_argument("--thrust-n", type=float, default=900.0)

@@ -11,9 +11,11 @@ suites, so the binaries must be built first (both make targets do that).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,8 +29,81 @@ MANIFEST = ROOT / "project-manifest.json"
 ENGINE = ROOT / "build" / "bin" / "sim-engine"
 
 # Skips tolerated by the check: test name -> condition under which it is expected.
+def _playwright_available() -> bool:
+    """True when node can launch Playwright's Chromium (browser E2E tests)."""
+    node = shutil.which("node")
+    if not node:
+        return False
+    try:
+        npm_root = subprocess.run([shutil.which("npm") or "npm", "root", "-g"],  # noqa: S603
+                                  capture_output=True, text=True, timeout=30).stdout.strip()
+        env = dict(os.environ)
+        env["NODE_PATH"] = os.pathsep.join(filter(None, [env.get("NODE_PATH"), npm_root]))
+        probe = subprocess.run(  # noqa: S603
+            [node, "-e", "require('playwright').chromium.launch().then(async b => { await b.close(); })"],
+            capture_output=True, text=True, timeout=60, env=env,
+        )
+        return probe.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _pyarrow_available() -> bool:
+    """True when the optional pyarrow package is installed (Parquet export test)."""
+    return importlib.util.find_spec("pyarrow") is not None
+
+
+def _esbuild_available() -> bool:
+    """True when the viewer build can run (node plus the local esbuild dev dependency)."""
+    return bool(shutil.which("node")) and (ROOT / "tools" / "offline_review" / "node_modules" / "esbuild").exists()
+
+
+def _chrome_available() -> bool:
+    """True when a Chromium binary can be found for the CDP browser checks."""
+    explicit = os.environ.get("VINOGRAD_CHROME")
+    if explicit and Path(explicit).exists():
+        return True
+    node = shutil.which("node")
+    if not node:
+        return False
+    try:
+        npm_root = subprocess.run([shutil.which("npm") or "npm", "root", "-g"],  # noqa: S603
+                                  capture_output=True, text=True, timeout=30).stdout.strip()
+        env = dict(os.environ)
+        env["NODE_PATH"] = os.pathsep.join(filter(None, [env.get("NODE_PATH"), npm_root]))
+        probe = subprocess.run(  # noqa: S603
+            [node, "-e", "console.log(require('playwright').chromium.executablePath())"],
+            capture_output=True, text=True, timeout=30, env=env,
+        )
+        return probe.returncode == 0 and Path(probe.stdout.strip()).exists()
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+# Skips tolerated by the check: test name -> condition under which it is expected.
 ALLOWED_SKIPS = {
-    "test_hardware_output_is_not_gated_by_a_confirm": lambda: not ENGINE.exists(),
+    "test_browser_enforces_csp_and_draws_charts": lambda: not _playwright_available(),
+    "test_seal_writes_aead_envelope_and_open_roundtrips": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
+    "test_tampering_is_rejected_with_exit_3": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
+    "test_structural_errors_and_unknown_version_exit_2": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
+    "test_wrong_key_and_bad_key_file": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
+    "test_optional_mcap_python_package_reads_the_file": lambda: importlib.util.find_spec("mcap") is None,
+    "test_parquet_export_with_pyarrow": lambda: not _pyarrow_available(),
+    "test_template_and_sources_stay_modular": lambda: not _esbuild_available(),
+    "test_committed_page_matches_the_build": lambda: not _esbuild_available(),
+    "test_unit_modules_pass": lambda: not _esbuild_available(),
+    **{
+        name: (lambda: not _chrome_available())
+        for name in (
+            "test_demo_initial_render_and_accessibility",
+            "test_keyboard_search_layouts_and_links",
+            "test_deep_link_restores_cursor_window_and_channels",
+            "test_checksum_banners",
+            "test_reduced_page_uses_levels_and_raw_summaries",
+            "test_compare_panel_renders_two_runs",
+            "test_stripped_page_has_no_map",
+        )
+    },
 }
 
 

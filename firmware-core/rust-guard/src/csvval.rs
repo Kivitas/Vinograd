@@ -245,3 +245,36 @@ mod tests {
         assert!(s.first_error.unwrap().contains("seq_gap"));
     }
 }
+
+#[cfg(test)]
+mod fuzz_smoke {
+    use super::*;
+
+    fn next(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
+
+    #[test]
+    fn random_documents_never_panic() {
+        let alphabet: Vec<char> = "0123456789,-+.eE\n\r abcXYZ".chars().collect();
+        let mut state: u64 = 0x1234_5678_9abc_def0;
+        let header = format!("{}\n", crate::generated_fields::EXPECTED_HEADER);
+        let mut document = String::new();
+        for _ in 0..300 {
+            document.clear();
+            if next(&mut state) & 1 == 0 {
+                document.push_str(&header);
+            }
+            let length = (next(&mut state) % 400) as usize;
+            for _ in 0..length {
+                let index = (next(&mut state) as usize) % alphabet.len();
+                document.push(alphabet[index]);
+            }
+            let summary = validate_document(&document);
+            assert!(summary.errors <= summary.rows.max(1) * 8 + 1);
+        }
+    }
+}

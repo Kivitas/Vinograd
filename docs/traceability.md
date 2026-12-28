@@ -86,7 +86,7 @@ names the test that actually exercises it in `make test`,
 
 | Requirement | Implementation | Verified by |
 |---|---|---|
-| Guidance stays simulated; interlocks are policy, hardware output is real | defaults mirror a pad flow; `--interlocks none` disables software gates; backends null/serial/linux ship | `sim-engine selftest` (40 checks), actuator validators, `test_backend`, PTY serial run |
+| Guidance stays simulated; interlocks are policy, hardware output is real | interlocks always full (`--interlocks none` removed in 4.0.0); default build ships only the null backend; serial/sysfs need the opt-in hardware build and `--hardware --ack` | `sim-engine selftest` (40 checks), actuator validators, `test_backend`, PTY serial run |
 | Local map, any region on Earth | single-extract Geofabrik download chosen from a catalogue (resumable, MD5) + offline bbox index | Monaco 709 KB download, 1,104 features indexed; bbox clip verified |
 | Physical buttons are configurable | six actions, debounce/hold in `config/panel.json` | `panel-sim` press/release/hold events, bounce rejected |
 | ESP32/Arduino/lidar/sonar/radar link | signed frame protocol + Go verifier | 50-frame link test, 0 errors |

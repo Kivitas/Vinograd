@@ -138,3 +138,38 @@ pub fn selftest() -> Vec<String> {
 
     failures
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn next(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
+
+    #[test]
+    fn decode_never_panics_on_arbitrary_bytes() {
+        let master = [0x11u8; 32];
+        let valid = encode(&master, 1, b"payload");
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        for length in 0..=valid.len() + 8 {
+            for _ in 0..150 {
+                let mut bytes = vec![0u8; length];
+                for byte in bytes.iter_mut() {
+                    *byte = (next(&mut state) & 0xff) as u8;
+                }
+                assert!(decode(&master, &bytes).is_err());
+            }
+        }
+        for _ in 0..500 {
+            let mut bytes = valid.clone();
+            let index = (next(&mut state) as usize) % bytes.len();
+            bytes[index] ^= (next(&mut state) as u8) | 1;
+            let _ = decode(&master, &bytes);
+        }
+        assert_eq!(decode(&master, &valid).expect("valid frame").seq, 1);
+    }
+}
