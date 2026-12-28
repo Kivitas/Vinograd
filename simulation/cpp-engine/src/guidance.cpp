@@ -674,11 +674,18 @@ ActuatorCommand FlightComputer::update(const hal_truth_t &truth,
     req.parachute_pct = want.parachute_pct;
     req.armed = want.armed;
     req.abort = want.abort;
-    /* Dead-man watchdog: the control loop kicks it every period; if the loop
-     * stalls longer than HAL_ACT_WATCHDOG_TIMEOUT_S the check zeroes thruster
-     * and servos before the plant sees the command. */
+    /* Dead-man watchdog: check the deadline, then kick for this period. If the
+     * loop stalled longer than HAL_ACT_WATCHDOG_TIMEOUT_S, the plant sees a
+     * safe command (throttle zero, servos centred) for this step. */
+    const uint32_t watchdog_fault =
+        hal_actuator_watchdog_check(&actuator_state_, time_s_);
     hal_actuator_watchdog_kick(&actuator_state_, time_s_);
-    hal_actuator_watchdog_check(&actuator_state_, time_s_);
+    if (watchdog_fault & HAL_ACT_FAULT_WATCHDOG) {
+        req.throttle_pct = 0.0;
+        req.tvc_pitch_deg = 0.0;
+        req.tvc_yaw_deg = 0.0;
+        req.fin_roll_deg = 0.0;
+    }
     hal_actuator_apply(&actuator_state_, &req, dt_s);
     step_plant(actuator_state_.applied, dt_s);
 

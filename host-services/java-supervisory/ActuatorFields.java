@@ -7,6 +7,7 @@
 
 public final class ActuatorFields {
     public static final String SCHEMA_VERSION = "1.0";
+    public static final String APP_VERSION = "4.0.0";
     public static final String HEADER = "timestamp_us,seq,flight_phase,guidance_mode,armed,abort,throttle_pct,tvc_pitch_deg,tvc_yaw_deg,fin_roll_deg,parachute_pct,commanded_accel_mps2,g_load";
     public static final int FIELD_COUNT = 13;
 

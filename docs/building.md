@@ -98,6 +98,6 @@ environment.
 |---|---|
 | `cargo: command not found` | install rustup or add `$HOME/.cargo/bin` to PATH |
 | `package.json` deps missing | `make ts-deps` (network required once) |
-| `incompatible_db_schema` | pre-3.0 SQLite file; move it aside |
+| `incompatible_db_schema` | old SQLite file without `sys_state`; move it aside |
 | SQLite `no such column` | same cause; recorder now refuses cleanly |
 | Java `-Werror` lint failure | fix the warning; lint is enforced intentionally |

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "telemetry_schema": "3.0",
+  "telemetry": "telemetry.csv",
+  "title": "Legacy schema 3.0 review",
+  "provenance": "Hand-authored legacy 29-column telemetry"
+}

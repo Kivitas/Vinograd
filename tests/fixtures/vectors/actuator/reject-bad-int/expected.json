@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "armed is not 0 or 1.",
+  "reason": "armed"
+}

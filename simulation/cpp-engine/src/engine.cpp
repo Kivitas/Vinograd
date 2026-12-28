@@ -285,8 +285,21 @@ bool Simulation::step(hal_reading_t &out) {
         req.parachute_pct = want.parachute_pct;
         req.armed = want.armed;
         req.abort = want.abort;
+        /* Dead-man watchdog: the control loop checks and kicks every period.
+         * If a period overran HAL_ACT_WATCHDOG_TIMEOUT_S, this step stays safe
+         * and reports HAL_ACT_FAULT_WATCHDOG before the next kick re-arms it. */
+        const double now_s = flight_computer_->time_s();
+        const uint32_t watchdog_fault =
+            hal_actuator_watchdog_check(&actuator_state_, now_s);
+        hal_actuator_watchdog_kick(&actuator_state_, now_s);
+        if (watchdog_fault & HAL_ACT_FAULT_WATCHDOG) {
+            req.throttle_pct = 0.0;
+            req.tvc_pitch_deg = 0.0;
+            req.tvc_yaw_deg = 0.0;
+            req.fin_roll_deg = 0.0;
+        }
         uint32_t act_faults =
-            hal_actuator_apply(&actuator_state_, &req, clock_.dt_s());
+            watchdog_fault | hal_actuator_apply(&actuator_state_, &req, clock_.dt_s());
 
         flight_computer_->step_plant(actuator_state_.applied, clock_.dt_s());
 

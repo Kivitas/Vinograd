@@ -43,6 +43,7 @@ REPORT_SCHEMA: dict[str, Any] = {
     **_object(
         {
             "report_version": {"const": 1},
+            "app_version": {"type": "string", "pattern": "^(?:unknown|[0-9]+\\.[0-9]+\\.[0-9]+)$"},
             "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
             "generated": _object(
                 {

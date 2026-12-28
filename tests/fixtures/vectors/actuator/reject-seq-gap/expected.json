@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "Sequence jumps from 0 to 2.",
+  "reason": "seq_gap"
+}

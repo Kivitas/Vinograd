@@ -122,8 +122,8 @@ jobs:
       - name: Dependency and secret audit
         run: make audit-deps
 
-      # Re-runs the Python tests only to get a machine-readable report. pytest goes
-      # into a throwaway venv outside the checkout; if it cannot be installed, skip.
+      # Re-runs the Python tests only to get a machine-readable report. The pinned
+      # tools come from requirements-dev.txt in the test job's venv above.
       - name: Python tests, coverage gate and JUnit XML
         if: ${{ !cancelled() }}
         run: |

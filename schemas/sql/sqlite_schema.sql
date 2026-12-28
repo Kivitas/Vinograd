@@ -1,8 +1,8 @@
 -- Historical telemetry storage (SQLite dialect; PostgreSQL notes below).
 --
--- Schema version 3.0 (user_version) matches telemetry schema 4.0. Column names
--- and order are the same as the CSV contract so the recorder, analytics
--- and SQL queries cannot disagree about what a row means.
+-- Storage schema version 3.0 (PRAGMA user_version = 3); column names and order
+-- match telemetry schema 4.0 so the recorder, analytics and SQL queries cannot
+-- disagree about what a row means.
 --
 -- Design rules:
 --   * timestamps are integer microseconds (UTC epoch), never floats;

@@ -134,6 +134,20 @@ class McapExportTest(unittest.TestCase):
             self.assertIn("value", first["payload"])
             self.assertIn("unit", first["payload"])
 
+    def test_event_and_status_log_times_use_absolute_epoch_nanoseconds(self):
+        data = review.load_bundle(EXAMPLE)
+        parsed = parse_mcap(extras.mcap_bytes(data))
+        channels = parsed["channels"]
+        for topic, field in (("/vinograd/events", "events"), ("/vinograd/status", "status")):
+            channel_id = next(cid for cid, channel in channels.items() if channel["topic"] == topic)
+            messages = [message for message in parsed["messages"] if message["channel_id"] == channel_id]
+            self.assertEqual(
+                [message["log_time"] for message in messages],
+                [int(row["timestamp_us"]) * 1000 for row in data[field]],
+                topic,
+            )
+            self.assertEqual(messages, sorted(messages, key=lambda message: message["log_time"]))
+
     def test_export_is_deterministic_and_has_no_track(self):
         with tempfile.TemporaryDirectory() as tmp:
             first, second = Path(tmp) / "a.mcap", Path(tmp) / "b.mcap"

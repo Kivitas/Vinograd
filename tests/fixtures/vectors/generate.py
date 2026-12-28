@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Regenerate the telemetry golden-vector corpus.
+"""Regenerate the telemetry and actuator golden-vector corpora.
 
-Every case is a directory under telemetry/ with input.csv and expected.json.
-Rows are built from the schema header (schemas/telemetry.fields.json) and the
-first rows of examples/telemetry.csv, so a schema change is one rerun away.
+Every case is a directory under telemetry/ or actuator/ with input.csv and
+expected.json. Telemetry rows are built from the schema header
+(schemas/telemetry.fields.json) and the first rows of examples/telemetry.csv;
+actuator rows are built from schemas/actuator.fields.json, so a schema change
+is one rerun away.
 
 Usage: python3 tests/fixtures/vectors/generate.py
 """
@@ -16,6 +18,14 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(__file__).resolve().parent / "telemetry"
+ACT_OUT = Path(__file__).resolve().parent / "actuator"
+ACT_FIELDS = [f["name"] for f in json.loads((ROOT / "schemas/actuator.fields.json").read_text())["fields"]]
+ACT_HEADER = ",".join(ACT_FIELDS)
+ACT_BASE = [
+    ["1000000", "0", "0", "0", "0", "0", "0.0", "0.0", "0.0", "0.0", "0.0", "0.0", "1.0"],
+    ["1100000", "1", "2", "3", "1", "0", "10.0", "0.0", "0.0", "0.0", "0.0", "9.8", "2.0"],
+    ["1200000", "2", "2", "3", "1", "0", "20.0", "1.0", "0.0", "0.0", "0.0", "9.8", "2.0"],
+]
 FIELDS = [f["name"] for f in json.loads((ROOT / "schemas/telemetry.fields.json").read_text())["fields"]]
 HEADER = ",".join(FIELDS)
 EXAMPLE = (ROOT / "examples/telemetry.csv").read_text().splitlines()
@@ -127,9 +137,134 @@ CASES: dict[str, tuple[str, str, str | None, dict[str, str], str]] = {
 }
 
 
-def main() -> None:
-    for name, (text, verdict, reason, known, note) in CASES.items():
-        case = OUT / name
+def act_single(**changes: str) -> list[list[str]]:
+    out = [list(ACT_BASE[0])]
+    for field, value in changes.items():
+        out[0][ACT_FIELDS.index(field)] = value
+    return out
+
+
+def act_pair(first: dict[str, str], second: dict[str, str]) -> list[list[str]]:
+    out = [list(ACT_BASE[0]), list(ACT_BASE[1])]
+    for row, changes in enumerate((first, second)):
+        for field, value in changes.items():
+            out[row][ACT_FIELDS.index(field)] = value
+    return out
+
+
+def act_doc(body: list[list[str]], header: str = ACT_HEADER, eol: str = "\n") -> str:
+    return eol.join([header, *(",".join(r) for r in body)]) + eol
+
+
+# case -> (input text, expected verdict, reason substring or None, known disagreements, note)
+ACT_CASES: dict[str, tuple[str, str, str | None, dict[str, str], str]] = {
+    "valid-baseline": (act_doc(ACT_BASE), "accept", None, {}, "Three valid actuator records."),
+    "valid-crlf": (act_doc(ACT_BASE, eol="\r\n"), "accept", None, {}, "Baseline with CRLF line endings."),
+    "reject-empty-file": ("", "reject", "header_mismatch", {}, "Zero bytes; header mismatch on both validators."),
+    "reject-header-mismatch": (
+        act_doc(ACT_BASE, header=ACT_HEADER.replace("g_load", "gl")),
+        "reject",
+        "header_mismatch",
+        {},
+        "Header does not match the actuator schema.",
+    ),
+    "reject-field-count": (
+        act_doc([ACT_BASE[0], ACT_BASE[1][:-1]]),
+        "reject",
+        "field_count",
+        {},
+        "One record lacks its last cell.",
+    ),
+    "reject-empty-throttle": (
+        act_doc(act_pair({}, {"throttle_pct": ""})),
+        "reject",
+        "throttle_pct",
+        {},
+        "Empty cell must not parse as zero.",
+    ),
+    "reject-bounds": (act_doc(act_single(g_load="31.0")), "reject", "g_load", {}, "g_load above 30 g."),
+    "reject-bad-int": (act_doc(act_single(armed="2")), "reject", "armed", {}, "armed is not 0 or 1."),
+    "reject-motion-while-disarmed": (
+        act_doc(act_single(throttle_pct="10.0")),
+        "reject",
+        "motion_while_disarmed",
+        {},
+        "Throttle while armed=0.",
+    ),
+    "reject-abort-with-throttle": (
+        act_doc(act_single(flight_phase="8", guidance_mode="4", abort="1", throttle_pct="10.0", parachute_pct="100.0")),
+        "reject",
+        "abort_with_throttle",
+        {},
+        "Abort must cut throttle.",
+    ),
+    "reject-abort-without-recovery": (
+        act_doc(act_single(flight_phase="8", guidance_mode="4", abort="1", parachute_pct="50.0")),
+        "reject",
+        "abort_without_recovery",
+        {},
+        "Abort must deploy full recovery.",
+    ),
+    "reject-abort-phase-without-flag": (
+        act_doc(act_single(flight_phase="8", armed="1")),
+        "reject",
+        "abort_phase_without_flag",
+        {},
+        "ABORT phase without abort=1.",
+    ),
+    "reject-abort-mode-without-flag": (
+        act_doc(act_single(guidance_mode="4", armed="1")),
+        "reject",
+        "abort_mode_without_flag",
+        {},
+        "ABORT guidance mode without abort=1.",
+    ),
+    "reject-seq-gap": (
+        act_doc(act_pair({}, {"seq": "2"})),
+        "reject",
+        "seq_gap",
+        {},
+        "Sequence jumps from 0 to 2.",
+    ),
+    "reject-timestamp-not-monotonic": (
+        act_doc(act_pair({}, {"timestamp_us": "1000000"})),
+        "reject",
+        "timestamp_not_monotonic",
+        {},
+        "Equal timestamp on consecutive records.",
+    ),
+    "reject-throttle-rate": (
+        act_doc(act_pair({"armed": "1"}, {"timestamp_us": "1500000", "throttle_pct": "100.0"})),
+        "reject",
+        "throttle_rate_exceeded",
+        {},
+        "100 % throttle in 0.5 s is 200 %/s, above the 150 %/s HAL limit.",
+    ),
+    "reject-servo-rate": (
+        act_doc(act_pair({"armed": "1"}, {"tvc_pitch_deg": "15.0"})),
+        "reject",
+        "rate_exceeded",
+        {},
+        "15 deg TVC in 0.1 s is 150 deg/s, above the 90 deg/s HAL limit.",
+    ),
+    "reject-parachute-retraction": (
+        act_doc(
+            act_pair(
+                {"armed": "1", "flight_phase": "6", "parachute_pct": "100.0"},
+                {"armed": "1", "flight_phase": "6", "parachute_pct": "50.0", "timestamp_us": "2000000"},
+            )
+        ),
+        "reject",
+        "parachute_retracted_in_flight",
+        {},
+        "Recovery deployment is one-way after full deployment.",
+    ),
+}
+
+
+def write_corpus(out: Path, cases: dict[str, tuple[str, str, str | None, dict[str, str], str]]) -> None:
+    for name, (text, verdict, reason, known, note) in cases.items():
+        case = out / name
         case.mkdir(parents=True, exist_ok=True)
         (case / "input.csv").write_bytes(text.encode("utf-8"))
         expected: dict[str, Any] = {"verdict": verdict, "note": note}
@@ -138,9 +273,14 @@ def main() -> None:
         if known:
             expected["known_disagreement"] = known
         (case / "expected.json").write_text(json.dumps(expected, indent=2) + "\n")
-    stale = {p.name for p in OUT.iterdir() if p.is_dir()} - set(CASES)
+    stale = {p.name for p in out.iterdir() if p.is_dir()} - set(cases)
     if stale:
         raise SystemExit(f"stale cases not in generate.py: {sorted(stale)}")
+
+
+def main() -> None:
+    write_corpus(OUT, CASES)
+    write_corpus(ACT_OUT, ACT_CASES)
 
 
 if __name__ == "__main__":

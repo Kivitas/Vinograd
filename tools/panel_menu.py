@@ -457,10 +457,21 @@ class Settings:
                 d = json.load(fh)
         except (OSError, ValueError):
             return
+        if not isinstance(d, dict):
+            return
+        import math
+
         if isinstance(d.get("anchor"), list) and len(d["anchor"]) == 2:
-            self.anchor = (float(d["anchor"][0]), float(d["anchor"][1]))
-        if isinstance(d.get("duration"), (int, float)) and d["duration"] > 0:
-            self.duration = float(d["duration"])
+            try:
+                lat, lon = float(d["anchor"][0]), float(d["anchor"][1])
+            except (TypeError, ValueError):
+                lat = lon = math.nan
+            if math.isfinite(lat) and math.isfinite(lon) and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0:
+                self.anchor = (lat, lon)
+        if isinstance(d.get("duration"), (int, float)) and not isinstance(d.get("duration"), bool):
+            duration = float(d["duration"])
+            if math.isfinite(duration) and duration > 0:
+                self.duration = duration
         if isinstance(d.get("guidance"), bool):
             self.guidance = d["guidance"]
         if "interlocks" in d:

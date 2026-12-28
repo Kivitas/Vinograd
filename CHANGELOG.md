@@ -82,6 +82,25 @@ See [UPGRADING.md](UPGRADING.md) for the steps.
 
 - `project-manifest.json`, README, `docs/hardware.md` and `docs/security.md`
   agree on which outputs exist and in which build.
+- The offline page CSP is inserted before bundle data, so text that equals a
+  template marker is never rewritten. MCAP event and status records use the
+  same epoch-nanosecond timeline as telemetry. The offline package includes
+  `VERSION`, and manifest checksum entries must be 64 hex characters.
+- The simulation engine now runs the actuator dead-man watchdog (check, safe
+  command on timeout, then kick) on every guidance step, matching the HAL
+  contract. Codegen stamps `VERSION` into every language binding, and report
+  metadata includes the application version.
+- Bundles labelled `telemetry_schema: "3.0"` are accepted as a legacy label
+  with the current field contract; a `legacy-v3` fixture covers a 29-column
+  CSV. `rust-guard` has no clippy or rustfmt allowances left, and `docs/api.md`
+  and `docs/threat-model.md` describe the current schema and controls.
+- The TypeScript actuator validator now matches the Rust guard: strict cell
+  parsing, abort mode consistency, one-way parachute deployment and header
+  errors in strict mode. Both validators enforce the HAL slew constants
+  (150 %/s, 90 deg/s) and run a new actuator golden-vector corpus.
+- `hardware_check.py` and panel settings reject malformed types without a
+  traceback; `doctor.py` lists the actuator bindings, and the Go fuzz seed uses
+  the generated header.
 - A scenario JSON that set any `interlock_*` flag to `false` could arm and fly
   without the simulated ARM switch. It is now refused when the scenario is
   loaded (exit 2, `interlocks_always_full:<key>`), and the engine always uses

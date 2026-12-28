@@ -28,7 +28,7 @@ Every subcommand takes one positional `input`:
 - a **`manifest.json`** file, or
 - a **legacy telemetry-only CSV** file.
 
-The bundle layout, required fields and version rules are in [bundle-format.md](bundle-format.md). To check an input before you use it, see [Validating a bundle](#6-validating-a-bundle).
+The bundle layout, required fields and version rules are in [bundle-format.md](bundle-format.md). A bundle labelled `telemetry_schema: "3.0"` is a legacy label and still opens; columns missing from older files are shown as unavailable. To check an input before you use it, see [Validating a bundle](#6-validating-a-bundle).
 
 ## 3. `view`: standalone HTML viewer
 
@@ -293,7 +293,7 @@ Messages come in two forms.
 | `artifact paths must be nonempty relative paths` / `artifact path cannot be resolved` / `artifact path leaves the bundle` | A file reference in `manifest.json` is empty, missing on disk, or points outside the bundle directory. Use relative paths inside the bundle. |
 | `manifest must be an object` | `manifest.json` is not a JSON object. |
 | `unsupported bundle version; expected 1` | The bundle's `version` is not the one this tool reads. |
-| `unsupported telemetry schema; expected <version>` | The bundle declares another telemetry schema. See the compatibility matrix in [bundle-format.md](bundle-format.md). |
+| `unsupported telemetry schema; expected 4.0 or legacy 3.0` | The bundle declares another telemetry schema. See the compatibility matrix in [bundle-format.md](bundle-format.md). |
 | `unsupported time reference; expected utc_epoch_us` | The bundle's time reference is different. |
 | `<file>: expected unique columns including timestamp_us` | The telemetry CSV header lacks `timestamp_us` or repeats a column. |
 | `<file>:<line>: <detail>` | A telemetry CSV row is invalid. The line number tells you where. Run `validate_bundle.py` for the full list of problems. |

@@ -41,6 +41,10 @@ const SCHEMAS: SchemaDef[] = [
 
 const root = process.cwd();
 const generated: string[] = [];
+const appVersion = fs.readFileSync(path.join(root, "VERSION"), "utf8").trim();
+if (!/^\d+\.\d+\.\d+$/.test(appVersion)) {
+  throw new Error(`VERSION ${JSON.stringify(appVersion)} is not MAJOR.MINOR.PATCH`);
+}
 
 /** Prefix every line so multi-line banners never break a comment block. */
 function comment(prefix: string, text: string): string {
@@ -104,6 +108,7 @@ function cHeader(schema: Schema, def: SchemaDef): string {
     `#define ${p}_FIELDS_H`,
     "",
     `#define ${p}_SCHEMA_VERSION "${schema.schema_version}"`,
+    `#define ${p}_APP_VERSION "${appVersion}"`,
     `#define ${p}_FIELD_COUNT ${fields.length}`,
     `#define ${p}_HEADER \\`,
     `    "${fields.map((f) => f.name).join(",")}"`,
@@ -130,6 +135,7 @@ function rustModule(schema: Schema, _def: SchemaDef): string {
     "#![allow(dead_code)]",
     "",
     `pub const SCHEMA_VERSION: &str = "${schema.schema_version}";`,
+    `pub const APP_VERSION: &str = "${appVersion}";`,
     `pub const EXPECTED_HEADER: &str = "${fields.map((f) => f.name).join(",")}";`,
     `pub const FIELD_COUNT: usize = ${fields.length};`,
     "",
@@ -160,6 +166,7 @@ function pythonModule(schema: Schema, _def: SchemaDef): string {
     '"""',
     "",
     `SCHEMA_VERSION = "${schema.schema_version}"`,
+    `APP_VERSION = "${appVersion}"`,
     "COLUMNS = [",
     ...fields.map((f) => `    "${f.name}",`),
     "]",
@@ -193,6 +200,7 @@ function goFile(schema: Schema, def: SchemaDef): string {
     // One shared bounds type per package; emit it with the unprefixed file.
     ...(p === "" ? ["type bound struct {", "\tidx      int", "\tMin, Max float64", "}", ""] : []),
     `const ${p}SchemaVersion = "${schema.schema_version}"`,
+    ...(p === "" ? [`const AppVersion = "${appVersion}"`] : []),
     `const ${p}ExpectedHeader = "${fields.map((f) => f.name).join(",")}"`,
     `const ${p}FieldCount = ${fields.length}`,
     "",
@@ -224,6 +232,7 @@ function javaClass(schema: Schema, def: SchemaDef): string {
     "",
     `public final class ${cls} {`,
     `    public static final String SCHEMA_VERSION = "${schema.schema_version}";`,
+    `    public static final String APP_VERSION = "${appVersion}";`,
     `    public static final String HEADER = "${fields.map((f) => f.name).join(",")}";`,
     `    public static final int FIELD_COUNT = ${fields.length};`,
     "",
@@ -258,6 +267,7 @@ function tsModule(schema: Schema, _def: SchemaDef): string {
     comment(" * ", banner(schema)),
     " */",
     `export const SCHEMA_VERSION = "${schema.schema_version}";`,
+    `export const APP_VERSION = "${appVersion}";`,
     `export const HEADER = "${fields.map((f) => f.name).join(",")}";`,
     `export const FIELD_COUNT = ${fields.length};`,
     "",

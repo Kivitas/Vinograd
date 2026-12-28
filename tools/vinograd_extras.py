@@ -149,7 +149,8 @@ def mcap_bytes(data: dict[str, Any], library: str = "vinograd-offline") -> bytes
         records += _schema_record(schema_id, "vinograd/events", EVENT_SCHEMA)
         records += _channel_record(channel_id, schema_id, "/vinograd/events", {})
         for index, event in enumerate(events):
-            log_time = _log_time(float(event["time"]), t0, None)
+            absolute = event.get("timestamp_us")
+            log_time = _log_time(float(event["time"]), t0, int(absolute) if absolute is not None else None)
             payload = {"elapsed_s": round(float(event["time"]) - t0, 6), "label": str(event["label"])}
             records += _message_record(channel_id, index, log_time, payload)
         channel_id += 1
@@ -160,7 +161,8 @@ def mcap_bytes(data: dict[str, Any], library: str = "vinograd-offline") -> bytes
         records += _schema_record(schema_id, "vinograd/status", STATUS_SCHEMA)
         records += _channel_record(channel_id, schema_id, "/vinograd/status", {})
         for index, status in enumerate(statuses):
-            log_time = _log_time(float(status["time"]), t0, None)
+            absolute = status.get("timestamp_us")
+            log_time = _log_time(float(status["time"]), t0, int(absolute) if absolute is not None else None)
             payload = {
                 "elapsed_s": round(float(status["time"]) - t0, 6),
                 "note": str(status.get("note") or ""),

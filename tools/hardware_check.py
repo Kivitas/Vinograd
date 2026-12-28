@@ -41,13 +41,27 @@ def load_config(path: str) -> dict:
         return json.load(fh)
 
 
-def check(cfg: dict) -> tuple[bool, list[str]]:
+def _as_int(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+def check(cfg: object) -> tuple[bool, list[str]]:
+    if not isinstance(cfg, dict):
+        return False, ["config must be a JSON object"]
     problems: list[str] = []
     backend = cfg.get("backend", "null")
     if backend not in ("null", "serial", "linux"):
         problems.append(f"unknown backend {backend!r}")
-    baud = int(cfg.get("baud", 115200))
-    if baud not in (9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600):
+    raw_baud = cfg.get("baud", 115200)
+    baud = _as_int(raw_baud)
+    if baud is None:
+        problems.append(f"unsupported baud {raw_baud!r}")
+    elif baud not in (9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600):
         problems.append(f"unsupported baud {baud}")
     if backend == "serial":
         device = str(cfg.get("serial_device", ""))
@@ -57,7 +71,8 @@ def check(cfg: dict) -> tuple[bool, list[str]]:
             problems.append(f"serial device {device} does not exist")
     if backend == "linux":
         for key in ("throttle_pin", "pitch_pin", "yaw_pin", "fin_pin", "parachute_pin"):
-            if int(cfg.get(key, -1)) < 0:
+            pin = _as_int(cfg.get(key, -1))
+            if pin is None or pin < 0:
                 problems.append(f"linux backend needs {key}")
     return not problems, problems
 
@@ -75,6 +90,9 @@ def main(argv=None) -> int:
         return 2
 
     ok, problems = check(cfg)
+    if not isinstance(cfg, dict):
+        print(json.dumps({"ok": False, "config": args.config, "problems": problems}, indent=2))
+        return 2
     safe_frame = encode_frame(0xFFFFFFFF, 0, 1, 0, 0, 0, 0, 1000).decode().strip()
     report = {
         "ok": ok,

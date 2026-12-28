@@ -3,16 +3,22 @@
 All interfaces are CLI/file based. Every tool prints one JSON status
 object (stdout) and uses documented exit codes; diagnostics go to stderr.
 
-## 1. Telemetry record (schema 3.0)
+## 1. Telemetry record (schema 4.0)
 
-29 columns, fixed order, generated into every language:
+36 columns, fixed order, generated into every language:
 
 ```
 timestamp_us,seq,lat_deg,lon_deg,altitude_m,gnss_hdop,satellites,
 accel_x,accel_y,accel_z,gyro_x,gyro_y,gyro_z,mag_x,mag_y,mag_z,
 temp_c,pressure_hpa,humidity_pct,vibration_mm_s,
-battery_pct,bus_voltage_v,cpu_temp_c,ram_used_pct,sys_state,faults
+battery_pct,bus_voltage_v,cpu_temp_c,ram_used_pct,
+lidar_m,sonar_m,radar_m,vertical_speed_mps,pitch_deg,roll_deg,
+thrust_n,mass_kg,mach,dynamic_pressure_pa,sys_state,faults
 ```
+
+The offline reader also accepts a bundle labelled `telemetry_schema: "3.0"` as
+a legacy label. It applies the 4.0 contract and shows columns missing from old
+files as unavailable. No other schema label loads.
 
 Bounds, units and notes: [generated/telemetry_fields.md](generated/telemetry_fields.md).
 Invariants: `timestamp_us` strictly increases; `seq` increases by exactly
@@ -94,7 +100,7 @@ Receiver rejects gaps, duplicates, bad tags and version mismatches.
 
 ```
 "TSR1" | u32le version=1 | u32le header_len | header bytes
-records: u64 seq | u64 timestamp_us | 21×f64 | i32 satellites |
+records: u64 seq | u64 timestamp_us | 31×f64 | u32 satellites |
          u32 sys_state | u32 faults | u8 valid | 64-byte error
 ```
 
@@ -109,12 +115,12 @@ hash = SHA256(le64(seq) || row_hash || prev_hash)
 
 ## 5. SQL
 
-`schemas/sql/sqlite_schema.sql`: `scenarios`, `telemetry` (29 columns +
+`schemas/sql/sqlite_schema.sql`: `scenarios`, `telemetry` (36 columns +
 id/scenario_id), `actuator_commands` (13 columns + id/scenario_id),
 `device_events`, `events`, `audit_log`; indexes on time, scenario replay,
 non-zero faults and non-nominal states. `record_sqlite.py` refuses to
-write into a pre-v3 database rather than failing deep inside an index
-creation, and imports the actuator CSV with `--actuator` under the same
+write into an old database without `sys_state` rather than failing deep inside
+an index creation, and imports the actuator CSV with `--actuator` under the same
 scenario_id so the two streams join on `(scenario_id, seq)`.
 
 ## 6. RBAC matrix (Java supervisory layer)

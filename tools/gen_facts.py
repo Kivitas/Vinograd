@@ -307,6 +307,25 @@ def version_errors() -> list[str]:
         ),
     ]
     errors = [f"{what} is {got!r}, expected {want!r}" for what, got, want in checks if got != want]
+    stamped = (
+        ("firmware-core/c-hal/include/telemetry_fields.h", f'#define TLM_APP_VERSION "{version}"'),
+        ("firmware-core/c-hal/include/actuator_fields.h", f'#define ACT_APP_VERSION "{version}"'),
+        ("firmware-core/rust-guard/src/generated_fields.rs", f'pub const APP_VERSION: &str = "{version}";'),
+        ("firmware-core/rust-guard/src/generated_actuator.rs", f'pub const APP_VERSION: &str = "{version}";'),
+        ("tools/generated_fields.py", f'APP_VERSION = "{version}"'),
+        ("tools/generated_actuator.py", f'APP_VERSION = "{version}"'),
+        ("host-services/go-orchestrator/fields.go", f'const AppVersion = "{version}"'),
+        ("host-services/java-supervisory/Fields.java", f'public static final String APP_VERSION = "{version}";'),
+        (
+            "host-services/java-supervisory/ActuatorFields.java",
+            f'public static final String APP_VERSION = "{version}";',
+        ),
+        ("host-services/typescript-tooling/fields.ts", f'export const APP_VERSION = "{version}";'),
+        ("host-services/typescript-tooling/actuatorFields.ts", f'export const APP_VERSION = "{version}";'),
+    )
+    for path, needle in stamped:
+        if needle not in read_text(path):
+            errors.append(f"{path} is not stamped with VERSION {version!r} (run `make codegen`)")
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         errors.append(f"VERSION {version!r} is not MAJOR.MINOR.PATCH")
     return errors

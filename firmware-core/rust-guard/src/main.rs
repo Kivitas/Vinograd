@@ -10,23 +10,15 @@
 //!   stress [--messages N --threads T] concurrent authenticated messaging
 //!   selftest                          crypto/frame/validation self tests
 //!
-//! Std-only, no unsafe. This is the trust boundary: the C/C++ engine
-//! emits, this crate verifies before storage or analytics.
+//! No unsafe. Hashing, validation and legacy envelopes are std-only; the current
+//! envelope uses one pinned RustCrypto crate (`chacha20poly1305 = "=0.10.1"`).
+//! This is the trust boundary: the C/C++ engine emits, this crate verifies
+//! before storage or analytics.
 
-// PR 11 hardening left actuator, crypto and frames untouched (owned
-// elsewhere). The allows below name only the lints those files fail
-// today, and rustfmt skips them, so `make rust-lint` gates every other
-// file and any new lint in these three. Remove both once they are fixed.
-#[rustfmt::skip]
-#[allow(clippy::collapsible_if)]
 mod actuator;
 mod audit;
-#[rustfmt::skip]
-#[allow(clippy::manual_repeat_n, clippy::manual_is_multiple_of)]
 mod crypto;
 mod csvval;
-#[rustfmt::skip]
-#[allow(clippy::manual_inspect)]
 mod frames;
 mod generated_actuator;
 mod generated_fields;
@@ -38,7 +30,7 @@ use std::io::{self, Read, Write};
 use std::process::exit;
 
 // Bounded so a runaway file cannot exhaust memory. 1 GiB covers a 24-hour
-// 29-field stream (~261 MB); anything larger should be validated in
+// 36-field stream at 10 Hz (~325 MB); anything larger should be validated in
 // chunks by a caller that streams records.
 const MAX_INPUT_BYTES: u64 = 1024 * 1024 * 1024;
 

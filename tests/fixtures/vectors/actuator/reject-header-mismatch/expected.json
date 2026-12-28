@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "Header does not match the actuator schema.",
+  "reason": "header_mismatch"
+}

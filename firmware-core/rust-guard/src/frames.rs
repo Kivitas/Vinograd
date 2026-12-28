@@ -53,9 +53,16 @@ pub fn decode(master: &[u8; 32], bytes: &[u8]) -> Result<Frame, FrameError> {
     if version != SCHEMA_VERSION {
         return Err(FrameError::Version(version));
     }
-    let seq = u64::from_le_bytes(bytes[6..14].try_into().map_err(|_| FrameError::Malformed("seq"))?);
-    let len = u32::from_le_bytes(bytes[14..18].try_into().map_err(|_| FrameError::Malformed("len"))?)
-        as usize;
+    let seq = u64::from_le_bytes(
+        bytes[6..14]
+            .try_into()
+            .map_err(|_| FrameError::Malformed("seq"))?,
+    );
+    let len = u32::from_le_bytes(
+        bytes[14..18]
+            .try_into()
+            .map_err(|_| FrameError::Malformed("len"))?,
+    ) as usize;
     if bytes.len() != HEADER_LEN + len + TAG_LEN {
         return Err(FrameError::Malformed("length_mismatch"));
     }
@@ -94,9 +101,8 @@ impl Receiver {
                 Err("duplicate_or_replay".into())
             }
         }
-        .map(|ok| {
+        .inspect(|_| {
             self.last_seq = Some(frame.seq);
-            ok
         })
     }
 }
@@ -129,7 +135,10 @@ pub fn selftest() -> Vec<String> {
 
     let mut rx = Receiver::default();
     let _ = rx.accept(&decode(&key, &encode(&key, 1, b"a")).unwrap());
-    if rx.accept(&decode(&key, &encode(&key, 3, b"c")).unwrap()).is_ok() {
+    if rx
+        .accept(&decode(&key, &encode(&key, 3, b"c")).unwrap())
+        .is_ok()
+    {
         failures.push("receiver_ignores_gap".into());
     }
     if rx.gaps != 1 {

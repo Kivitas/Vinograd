@@ -144,7 +144,9 @@ class AlignmentTest(Agreement):
     def test_manifest_edges(self):
         changes = (
             [{"version": value} for value in (1.0, "1", True, 2, None)]
-            + [{"telemetry_schema": value} for value in ("4", 4.0, "3.0", None)]
+            + [{"telemetry_schema": value} for value in ("4", 4.0, "2.9", None)]
+            + [{"telemetry_schema": "3.0"}]
+            + [{"files": value} for value in (None, [], {}, {"telemetry.csv": 5}, {"telemetry.csv": "z" * 64})]
             + [{"time_reference": value} for value in ("utc_epoch_us", "tai", None)]
             + [
                 {"telemetry": value}
@@ -506,7 +508,7 @@ class SchemaStructureTest(unittest.TestCase):
         properties = validator.load_schema("manifest")["properties"]
         self.assertEqual(properties["version"]["const"], review.VERSION)
         fields = json.loads(review.SCHEMA_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(properties["telemetry_schema"]["const"], fields["schema_version"])
+        self.assertEqual(properties["telemetry_schema"]["enum"], ["3.0", fields["schema_version"]])
 
 
 if __name__ == "__main__":

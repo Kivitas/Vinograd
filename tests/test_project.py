@@ -17,7 +17,7 @@ import osm_world  # noqa: E402
 import record_sqlite  # noqa: E402
 import report  # noqa: E402
 from generate_scenario import build  # noqa: E402
-from generated_fields import COLUMNS, FLOAT_BOUNDS, INT_BOUNDS, SCHEMA_VERSION  # noqa: E402
+from generated_fields import APP_VERSION, COLUMNS, FLOAT_BOUNDS, INT_BOUNDS, SCHEMA_VERSION  # noqa: E402
 
 IDENTITY = {name: "1" for name in COLUMNS}
 
@@ -59,6 +59,10 @@ def make_row(**over):
 
 
 class TestGeneratedContract(unittest.TestCase):
+    def test_generated_app_version_matches_version_file(self):
+        with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as fh:
+            self.assertEqual(APP_VERSION, fh.read().strip())
+
     def test_header_matches_columns(self):
         self.assertEqual(len(COLUMNS), 36)
         self.assertEqual(COLUMNS[0], "timestamp_us")

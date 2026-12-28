@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "Throttle while armed=0.",
+  "reason": "motion_while_disarmed"
+}

@@ -44,5 +44,5 @@ testpaths = ["tests"]
 include = ["tools/vinograd_offline.py", "tools/report.py"]
 
 [tool.coverage.report]
-# Measured 83% when set; raise by 5 as tests are added.
+# Measured above 90% when set; raise the floor as tests are added.
 fail_under = 80

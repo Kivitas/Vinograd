@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "15 deg TVC in 0.1 s is 150 deg/s, above the 90 deg/s HAL limit.",
+  "reason": "rate_exceeded"
+}

@@ -5,6 +5,10 @@
     "airspeed": {
       "type": "null"
     },
+    "app_version": {
+      "pattern": "^(?:unknown|[0-9]+\\.[0-9]+\\.[0-9]+)$",
+      "type": "string"
+    },
     "artifacts": {
       "additionalProperties": false,
       "properties": {
@@ -247,6 +251,7 @@
   },
   "required": [
     "airspeed",
+    "app_version",
     "artifacts",
     "bundle_version",
     "channels",

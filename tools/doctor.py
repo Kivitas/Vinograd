@@ -14,11 +14,17 @@ OPTIONAL = ("clang", "clang-tidy", "cppcheck", "uv", "cargo-fuzz", "staticcheck"
 
 GENERATED = (
     "firmware-core/c-hal/include/telemetry_fields.h",
+    "firmware-core/c-hal/include/actuator_fields.h",
     "firmware-core/rust-guard/src/generated_fields.rs",
+    "firmware-core/rust-guard/src/generated_actuator.rs",
     "tools/generated_fields.py",
+    "tools/generated_actuator.py",
     "host-services/go-orchestrator/fields.go",
+    "host-services/go-orchestrator/actuator_fields.go",
     "host-services/java-supervisory/Fields.java",
+    "host-services/java-supervisory/ActuatorFields.java",
     "host-services/typescript-tooling/fields.ts",
+    "host-services/typescript-tooling/actuatorFields.ts",
 )
 
 

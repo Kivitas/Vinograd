@@ -166,6 +166,35 @@ class IntegrityTest(unittest.TestCase):
             data = review.load_bundle(csv_path)
             self.assertEqual(data["integrity"]["status"], "unverified")
 
+    def test_malformed_checksum_is_unverified_not_a_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = make_bundle(Path(tmp) / "b", 10)
+            manifest_path = bundle / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["files"] = {"telemetry.csv": "z" * 64}
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            data = review.load_bundle(bundle)
+            self.assertEqual(data["integrity"]["status"], "unverified")
+            self.assertEqual(data["integrity"]["files"][0]["status"], "unverified")
+
+    def test_page_markers_in_bundle_text_are_not_substituted(self):
+        page = review.assemble_page(
+            review.checked_template(),
+            {"title": review.CSP_MARKER, "note": review.DATA_MARKER},
+        )
+        payload = embedded(page)
+        self.assertEqual(payload["title"], review.CSP_MARKER)
+        self.assertEqual(payload["note"], review.DATA_MARKER)
+        match = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)">', page)
+        self.assertIsNotNone(match)
+        self.assertNotIn(review.CSP_MARKER, match.group(1))
+        self.assertEqual(match.group(1), review.content_security_policy(page))
+
+    def test_report_carries_the_application_version(self):
+        data = review.load_bundle(ROOT / "examples" / "offline")
+        report = review.build_report(data, None, None, "m/s")
+        self.assertEqual(report["app_version"], (ROOT / "VERSION").read_text(encoding="utf-8").strip())
+
 
 class PrivacyTest(unittest.TestCase):
     def test_strip_location_removes_track_from_page_and_report(self):

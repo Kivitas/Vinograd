@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "g_load above 30 g.",
+  "reason": "g_load"
+}

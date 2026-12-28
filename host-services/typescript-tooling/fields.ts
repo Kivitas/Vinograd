@@ -5,6 +5,7 @@
  * DO NOT EDIT: run `make codegen` after editing the schema.
  */
 export const SCHEMA_VERSION = "4.0";
+export const APP_VERSION = "4.0.0";
 export const HEADER = "timestamp_us,seq,lat_deg,lon_deg,altitude_m,gnss_hdop,satellites,accel_x,accel_y,accel_z,gyro_x,gyro_y,gyro_z,mag_x,mag_y,mag_z,temp_c,pressure_hpa,humidity_pct,vibration_mm_s,battery_pct,bus_voltage_v,cpu_temp_c,ram_used_pct,lidar_m,sonar_m,radar_m,vertical_speed_mps,pitch_deg,roll_deg,thrust_n,mass_kg,mach,dynamic_pressure_pa,sys_state,faults";
 export const FIELD_COUNT = 36;
 

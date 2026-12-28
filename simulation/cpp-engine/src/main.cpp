@@ -130,7 +130,7 @@ int cmd_run(int argc, char **argv) {
     const std::string steps_arg = arg_value(argc, argv, "--steps");
     const std::string actuator_path = arg_value(argc, argv, "--actuator");
     /* Physical ARM switch. Whether it is required is the scenario's
-     * interlock policy (full profile: yes; none: no). */
+     * interlock policy (always full). */
     bool arm_switch = false;
     bool realtime = false;
     bool hardware_flag = false;

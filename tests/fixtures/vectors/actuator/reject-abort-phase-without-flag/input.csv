@@ -1,0 +1,2 @@
+timestamp_us,seq,flight_phase,guidance_mode,armed,abort,throttle_pct,tvc_pitch_deg,tvc_yaw_deg,fin_roll_deg,parachute_pct,commanded_accel_mps2,g_load
+1000000,0,8,0,1,0,0.0,0.0,0.0,0.0,0.0,0.0,1.0

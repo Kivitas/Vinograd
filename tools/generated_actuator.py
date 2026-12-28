@@ -7,6 +7,7 @@ DO NOT EDIT: run `make codegen` after editing the schema.
 """
 
 SCHEMA_VERSION = "1.0"
+APP_VERSION = "4.0.0"
 COLUMNS = [
     "timestamp_us",
     "seq",

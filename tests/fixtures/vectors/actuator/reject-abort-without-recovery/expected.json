@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "Abort must deploy full recovery.",
+  "reason": "abort_without_recovery"
+}

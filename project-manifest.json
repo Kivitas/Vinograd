@@ -29,8 +29,8 @@
   "verification": {
     "unit": [
       "C HAL tests",
-      "242 Python tests",
-      "Rust #[test] suite (41 tests)"
+      "248 Python tests",
+      "Rust #[test] suite (47 tests)"
     ],
     "self_tests": [
       "sim-engine selftest (54 checks)",

@@ -7,6 +7,7 @@
 #![allow(dead_code)]
 
 pub const SCHEMA_VERSION: &str = "1.0";
+pub const APP_VERSION: &str = "4.0.0";
 pub const EXPECTED_HEADER: &str = "timestamp_us,seq,flight_phase,guidance_mode,armed,abort,throttle_pct,tvc_pitch_deg,tvc_yaw_deg,fin_roll_deg,parachute_pct,commanded_accel_mps2,g_load";
 pub const FIELD_COUNT: usize = 13;
 

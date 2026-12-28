@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "Empty cell must not parse as zero.",
+  "reason": "throttle_pct"
+}

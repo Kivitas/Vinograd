@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "100 % throttle in 0.5 s is 200 %/s, above the 150 %/s HAL limit.",
+  "reason": "throttle_rate_exceeded"
+}

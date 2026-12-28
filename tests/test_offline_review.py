@@ -778,6 +778,7 @@ class OfflineReviewTest(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(stage.returncode, 0, stage.stderr)
+            self.assertTrue((package / "VERSION").is_file())
             demo = subprocess.run(
                 [make, "-C", str(package), "offline-demo"],
                 capture_output=True,
@@ -787,6 +788,8 @@ class OfflineReviewTest(unittest.TestCase):
             out = package / "build" / "offline-demo"
             self.assertTrue((out / "review.html").is_file())
             self.assertTrue((out / "report" / "report.json").is_file())
+            report = json.loads((out / "report" / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["app_version"], (ROOT / "VERSION").read_text(encoding="utf-8").strip())
 
     def test_demo_does_not_open_devices_launch_subprocesses_or_use_sockets(self):
         output = self.root / "isolated"

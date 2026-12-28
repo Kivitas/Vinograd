@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "Zero bytes; header mismatch on both validators.",
+  "reason": "header_mismatch"
+}

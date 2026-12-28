@@ -5,6 +5,7 @@
  * DO NOT EDIT: run `make codegen` after editing the schema.
  */
 export const SCHEMA_VERSION = "1.0";
+export const APP_VERSION = "4.0.0";
 export const HEADER = "timestamp_us,seq,flight_phase,guidance_mode,armed,abort,throttle_pct,tvc_pitch_deg,tvc_yaw_deg,fin_roll_deg,parachute_pct,commanded_accel_mps2,g_load";
 export const FIELD_COUNT = 13;
 

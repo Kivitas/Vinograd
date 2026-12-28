@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "Abort must cut throttle.",
+  "reason": "abort_with_throttle"
+}

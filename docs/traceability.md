@@ -76,7 +76,7 @@ names the test that actually exercises it in `make test`,
 |---|---|---|
 | Consistent schemas across languages | generated contract + schema check | `make schema-check` |
 | Documented APIs | `docs/api.md` | reviewed |
-| SQL storage and history | schema v2 + recorder | integration (integrity ok) |
+| SQL storage and history | schema v3 + recorder | integration (integrity ok) |
 | Full-world OSM coverage | tile maths + region catalogue + ingest | Python tests, integration 1 |
 | Reports (CSV/MD/PDF) | `tools/report.py` with xref verification | Python test, integration 6 |
 | Reproducible builds | fixed seeds, pinned deps, `-Werror` | acceptance 11, audit |
@@ -86,7 +86,7 @@ names the test that actually exercises it in `make test`,
 
 | Requirement | Implementation | Verified by |
 |---|---|---|
-| Guidance stays simulated; interlocks are policy, hardware output is real | interlocks always full (`--interlocks none` removed in 4.0.0); default build ships only the null backend; serial/sysfs need the opt-in hardware build and `--hardware --ack` | `sim-engine selftest` (40 checks), actuator validators, `test_backend`, PTY serial run |
+| Guidance stays simulated; interlocks are policy, hardware output is real | interlocks always full (`--interlocks none` removed in 4.0.0); default build ships only the null backend; serial/sysfs need the opt-in hardware build and `--hardware --ack` | `sim-engine selftest` (count in `docs/generated/facts.md`), actuator validators + golden vectors, `test_backend`, PTY serial run |
 | Local map, any region on Earth | single-extract Geofabrik download chosen from a catalogue (resumable, MD5) + offline bbox index | Monaco 709 KB download, 1,104 features indexed; bbox clip verified |
 | Physical buttons are configurable | six actions, debounce/hold in `config/panel.json` | `panel-sim` press/release/hold events, bounce rejected |
 | ESP32/Arduino/lidar/sonar/radar link | signed frame protocol + Go verifier | 50-frame link test, 0 errors |

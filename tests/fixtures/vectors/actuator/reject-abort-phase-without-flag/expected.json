@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "ABORT phase without abort=1.",
+  "reason": "abort_phase_without_flag"
+}

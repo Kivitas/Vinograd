@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "Recovery deployment is one-way after full deployment.",
+  "reason": "parachute_retracted_in_flight"
+}

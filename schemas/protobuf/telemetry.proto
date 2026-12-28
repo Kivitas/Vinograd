@@ -45,8 +45,8 @@ message TelemetryRecord {
   ImuSample imu = 4;
   EnvironmentSample environment = 5;
   uint32 fault_flags = 6;   // HAL_FAULT_* bitmask, see hal.h
-  string schema_version = 7; // must equal "3.0"
-  RangeSensors range = 8;    // added in schema 3.0
+  string schema_version = 7; // current schema: "4.0" (legacy bundles may say "3.0")
+  RangeSensors range = 8;    // lidar, sonar and radar returns
 }
 
 // Actuator stream schema 1.0. Values are the APPLIED command after

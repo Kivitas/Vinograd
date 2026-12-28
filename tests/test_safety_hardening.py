@@ -68,6 +68,48 @@ class TestDefaultBuildBoundary(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertTrue(os.path.getsize(out) > 0)
 
+    def test_engine_runs_the_actuator_dead_man_watchdog(self):
+        generator = os.path.join(ROOT, "simulation", "python-scenarios", "generate_scenario.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            for step_us, expected in ((100000, False), (1000000, True)):
+                with self.subTest(step_us=step_us):
+                    scenario = os.path.join(tmp, f"scenario-{step_us}.json")
+                    events = os.path.join(tmp, f"events-{step_us}.json")
+                    make = subprocess.run(
+                        [
+                            sys.executable,
+                            generator,
+                            "--output",
+                            scenario,
+                            "--guidance",
+                            "--duration-s",
+                            "3",
+                            "--step-us",
+                            str(step_us),
+                        ],
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(make.returncode, 0, make.stderr)
+                    run = subprocess.run(
+                        [
+                            ENGINE,
+                            "run",
+                            "--scenario",
+                            scenario,
+                            "--output",
+                            os.path.join(tmp, f"out-{step_us}.csv"),
+                            "--events",
+                            events,
+                        ],
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    with open(events, encoding="utf-8") as fh:
+                        details = [event["detail"] for event in json.load(fh)["events"]]
+                    self.assertEqual("faults=16" in details, expected, details)
+
     def test_scenario_cannot_disable_interlocks(self):
         with open(SCENARIO, encoding="utf-8") as fh:
             scenario = json.load(fh)

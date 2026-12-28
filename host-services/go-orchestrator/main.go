@@ -20,8 +20,6 @@ import (
 	"time"
 )
 
-const version = "2.0.0"
-
 func emit(v interface{}) {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -47,7 +45,7 @@ func cmdHealth(root string) int {
 		artifacts[rel] = err == nil
 	}
 	emit(map[string]interface{}{
-		"command": "health", "version": version, "root": root,
+		"command": "health", "version": AppVersion, "root": root,
 		"tools": tools, "artifacts": artifacts, "schema": FieldCount,
 	})
 	return 0

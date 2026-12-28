@@ -8,6 +8,7 @@
 #define ACT_FIELDS_H
 
 #define ACT_SCHEMA_VERSION "1.0"
+#define ACT_APP_VERSION "4.0.0"
 #define ACT_FIELD_COUNT 13
 #define ACT_HEADER \
     "timestamp_us,seq,flight_phase,guidance_mode,armed,abort,throttle_pct,tvc_pitch_deg,tvc_yaw_deg,fin_roll_deg,parachute_pct,commanded_accel_mps2,g_load"

@@ -1,0 +1,5 @@
+{
+  "verdict": "reject",
+  "note": "ABORT guidance mode without abort=1.",
+  "reason": "abort_mode_without_flag"
+}

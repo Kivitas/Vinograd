@@ -181,8 +181,8 @@ class Recorder {
 /* ---------------- simulation ---------------- */
 class Simulation {
   public:
-    /* arm_switch models the physical ARM button. Whether it is required
-     * is part of the scenario's interlock policy. */
+    /* arm_switch models the physical ARM button. Interlocks are always
+     * full, so the ARM switch is required. */
     explicit Simulation(const Scenario &s, bool arm_switch = false);
     bool step(hal_reading_t &out);      /* false once duration elapsed */
     void set_arm_switch(bool on);

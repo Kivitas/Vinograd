@@ -47,7 +47,7 @@ VERSION = 1
 
 
 def app_version() -> str:
-    """Application version from the sibling VERSION file, or "unknown" in a standalone package."""
+    """Application version from the sibling VERSION file, or "unknown" when VERSION is absent."""
     try:
         return (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
     except OSError:
@@ -299,8 +299,10 @@ def load_bundle(source: Path) -> dict[str, Any]:
         raise ReviewError("manifest must be an object")
     if is_bundle and (type(manifest.get("version")) is not int or manifest["version"] != VERSION):
         raise ReviewError(f"unsupported bundle version; expected {VERSION}")
-    if is_bundle and manifest.get("telemetry_schema") != schema_version:
-        raise ReviewError(f"unsupported telemetry schema; expected {schema_version}")
+    # Schema 3.0 is a legacy label: its column contract matches 4.0, and columns
+    # missing from old files are shown as unavailable. No other schema loads.
+    if is_bundle and manifest.get("telemetry_schema") not in {schema_version, "3.0"}:
+        raise ReviewError(f"unsupported telemetry schema; expected {schema_version} or legacy 3.0")
     if manifest.get("time_reference", "utc_epoch_us") != "utc_epoch_us":
         raise ReviewError("unsupported time reference; expected utc_epoch_us")
 
@@ -457,7 +459,7 @@ def verify_integrity(root: Path, manifest: dict[str, Any], paths: dict[str, str]
     status = "verified"
     for rel in paths.values():
         expected = files.get(rel)
-        if not isinstance(expected, str) or len(expected) != 64:
+        if not isinstance(expected, str) or re.fullmatch(r"[0-9a-fA-F]{64}", expected) is None:
             entries.append({"path": rel, "status": "unverified"})
             if status == "verified":
                 status = "unverified"
@@ -513,8 +515,11 @@ def checked_template() -> str:
 
 def assemble_page(template: str, page: dict[str, Any]) -> str:
     # Hash the final script and style text, after the data has been inserted.
-    html = template.replace(DATA_MARKER, embed_json(page))
-    return html.replace(CSP_MARKER, content_security_policy(html))
+    data = embed_json(page)
+    policy = content_security_policy(template.replace(DATA_MARKER, data))
+    # Replace the CSP marker before inserting data so bundle text that equals a
+    # marker is never rewritten a second time.
+    return template.replace(CSP_MARKER, policy).replace(DATA_MARKER, data)
 
 
 # Page data (ADR 0001). The generator decides what the browser receives: per-channel
@@ -1051,6 +1056,7 @@ def build_report(data: dict[str, Any], start: float | None, end: float | None, s
 
     return {
         "report_version": VERSION,
+        "app_version": app_version(),
         "content_sha256": digest,
         "generated": generated_stamp(digest),
         "title": data["title"],
@@ -1087,6 +1093,7 @@ def report_metadata(report: dict[str, Any]) -> list[tuple[str, object]]:
     return [
         ("Generated (UTC)", generated["utc"] + (note if generated["basis"] == "content_hash" else "")),
         ("Report version", report["report_version"]),
+        ("Application version", report["app_version"]),
         ("Telemetry schema", report["telemetry_schema"]),
         ("Bundle version", report["bundle_version"]),
         ("Source", report["provenance"]),

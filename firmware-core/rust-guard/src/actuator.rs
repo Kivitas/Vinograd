@@ -30,8 +30,10 @@ pub struct Command {
     pub g_load: f64,
 }
 
-const MAX_THROTTLE_RATE_PCT_S: f64 = 200.0;
-const MAX_SERVO_RATE_DEG_S: f64 = 120.0;
+// Same values as HAL_ACT_MAX_THROTTLE_RATE_PCT_S / HAL_ACT_MAX_SERVO_RATE_DEG_S
+// in firmware-core/c-hal/include/actuators.h (hard constants).
+const MAX_THROTTLE_RATE_PCT_S: f64 = 150.0;
+const MAX_SERVO_RATE_DEG_S: f64 = 90.0;
 
 pub fn parse_record(f: &[&str]) -> Result<Command, String> {
     if f.len() != FIELD_COUNT {
@@ -99,12 +101,14 @@ pub fn check_semantics(c: &Command) -> Result<(), String> {
         if c.parachute < 100.0 {
             return Err("abort_without_recovery".into());
         }
-    } else if c.armed == 0 {
-        if c.throttle > 0.0 || c.tvc_pitch != 0.0 || c.tvc_yaw != 0.0
-            || c.fin_roll != 0.0 || c.parachute > 0.0
-        {
-            return Err("motion_while_disarmed".into());
-        }
+    } else if c.armed == 0
+        && (c.throttle > 0.0
+            || c.tvc_pitch != 0.0
+            || c.tvc_yaw != 0.0
+            || c.fin_roll != 0.0
+            || c.parachute > 0.0)
+    {
+        return Err("motion_while_disarmed".into());
     }
     if c.phase == 8 && c.abort != 1 {
         return Err("abort_phase_without_flag".into());
@@ -151,7 +155,11 @@ pub struct Summary {
 }
 
 pub fn validate_document(text: &str) -> Summary {
-    let mut s = Summary { rows: 0, errors: 0, first_error: None };
+    let mut s = Summary {
+        rows: 0,
+        errors: 0,
+        first_error: None,
+    };
     let mut lines = text.lines();
     let header = lines.next().unwrap_or("");
     if header.trim() != EXPECTED_HEADER {
@@ -183,7 +191,8 @@ pub fn validate_document(text: &str) -> Summary {
             }
             Err(reason) => {
                 s.errors += 1;
-                s.first_error.get_or_insert_with(|| format!("line{}:{reason}", i + 2));
+                s.first_error
+                    .get_or_insert_with(|| format!("line{}:{reason}", i + 2));
             }
         }
     }
@@ -195,9 +204,7 @@ mod tests {
     use super::*;
 
     fn row(armed: u32, abort: u32, phase: u32, throttle: f64, chute: f64) -> String {
-        format!(
-            "1000000,0,{phase},3,{armed},{abort},{throttle},0.0,0.0,0.0,{chute},9.8,2.0"
-        )
+        format!("1000000,0,{phase},3,{armed},{abort},{throttle},0.0,0.0,0.0,{chute},9.8,2.0")
     }
 
     fn doc(body: &str) -> String {
@@ -234,6 +241,36 @@ mod tests {
     fn accepts_abort_with_recovery() {
         let s = validate_document(&doc(&format!("{}\n", row(1, 1, 8, 0.0, 100.0))));
         assert_eq!(s.errors, 0, "{:?}", s.first_error);
+    }
+
+    #[test]
+    fn rejects_abort_mode_without_flag() {
+        let body = "1000000,0,0,4,0,0,0.0,0.0,0.0,0.0,0.0,9.8,2.0";
+        let s = validate_document(&doc(&format!("{body}\n")));
+        assert_eq!(s.errors, 1);
+        assert!(s.first_error.unwrap().contains("abort_mode_without_flag"));
+    }
+
+    #[test]
+    fn rejects_parachute_retraction() {
+        let a = row(1, 0, 6, 0.0, 100.0);
+        let b = "2000000,1,6,3,1,0,0.0,0.0,0.0,0.0,50.0,9.8,2.0";
+        let s = validate_document(&doc(&format!("{a}\n{b}\n")));
+        assert_eq!(s.errors, 1);
+        assert!(s
+            .first_error
+            .unwrap()
+            .contains("parachute_retracted_in_flight"));
+    }
+
+    #[test]
+    fn rate_limit_matches_hal_hard_constants() {
+        // 0.5 s apart: 100 % throttle is 200 %/s and exceeds the 150 %/s limit.
+        let a = "1000000,0,2,3,1,0,0.0,0.0,0.0,0.0,0.0,9.8,2.0";
+        let b = "1500000,1,2,3,1,0,100.0,0.0,0.0,0.0,0.0,9.8,2.0";
+        let s = validate_document(&doc(&format!("{a}\n{b}\n")));
+        assert_eq!(s.errors, 1);
+        assert!(s.first_error.unwrap().contains("throttle_rate_exceeded"));
     }
 
     #[test]

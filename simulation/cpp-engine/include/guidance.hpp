@@ -102,8 +102,8 @@ struct GuidanceConfig {
 
 class FlightComputer {
   public:
-    /* `arm_switch` comes from the physical ARM button. Whether it is
-     * required is config.interlocks.arm_switch_required. */
+    /* `arm_switch` comes from the physical ARM button. Interlocks are
+     * always full, so config.interlocks.arm_switch_required is true. */
     FlightComputer(const GuidanceConfig &config, bool arm_switch);
 
     /* One-way latch for the physical ARM switch. */
@@ -139,6 +139,7 @@ class FlightComputer {
 
     FlightPhase phase() const { return phase_; }
     GuidanceMode mode() const { return mode_; }
+    double time_s() const { return time_s_; }
     const GuidanceConfig &config() const { return config_; }
     /* Reason for the last abort, empty when not aborted. */
     const std::string &abort_reason() const { return abort_reason_; }

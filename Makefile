@@ -12,7 +12,7 @@
 #   make acceptance full acceptance suite (11 tests incl. stress/restart)
 #   make bench      throughput benchmark (records/sec, measured)
 #   make sbom       regenerate CycloneDX SBOM
-#   make vectors    run every telemetry validator over the golden vector corpus
+#   make vectors    run telemetry and actuator validators over the golden vector corpus
 #   make sanitize   ASan+UBSan build and run of the C HAL tests and sim-engine (Linux)
 #   make rust-lint  cargo clippy -D warnings + cargo fmt --check for rust-guard
 #   make go-lint    go vet (+ staticcheck when installed) for go-orchestrator
@@ -188,9 +188,11 @@ offline-demo:
 # offline workflow and the release workflow. DEST is required.
 offline-package:
 	@test -n "$(DEST)" || { echo "offline-package: pass DEST=<directory>"; exit 2; }
+	@dest="$(abspath $(DEST))"; case "$$dest" in /|"$(abspath .)"|"$(abspath ..)") \
+		echo "offline-package: refusing dangerous DEST=$(DEST)"; exit 2;; esac
 	rm -rf "$(DEST)"
 	mkdir -p "$(DEST)/tools" "$(DEST)/examples" "$(DEST)/schemas"
-	cp Makefile LICENSE "$(DEST)/"
+	cp Makefile LICENSE VERSION "$(DEST)/"
 	cp $(OFFLINE_PACKAGE_FILES) "$(DEST)/tools/"
 	cp -R tools/offline_review "$(DEST)/tools/"
 	rm -rf "$(DEST)/tools/offline_review/node_modules"
@@ -301,5 +303,6 @@ $(JUNIT_JAR):
 	curl -fsSL "$(JUNIT_URL)" -o "$@"
 
 java-test: $(JUNIT_JAR)
-	cd host-services/java-supervisory && javac -cp "$(CURDIR)/$(JUNIT_JAR)" -Xlint:all -Werror *.java
-	cd host-services/java-supervisory && java -jar "$(CURDIR)/$(JUNIT_JAR)" --class-path . --select-class JUnitSelfTest
+	@mkdir -p build/java-test-classes
+	javac -cp "$(CURDIR)/$(JUNIT_JAR)" -Xlint:all -Werror -d build/java-test-classes host-services/java-supervisory/*.java
+	java -jar "$(CURDIR)/$(JUNIT_JAR)" --class-path build/java-test-classes --select-class JUnitSelfTest
