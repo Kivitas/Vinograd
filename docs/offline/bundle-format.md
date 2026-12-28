@@ -148,7 +148,7 @@ and exits 1 when a stage is more than 20% slower (`--threshold`). Smaller
 sizes are too noisy and the 10^7 case is informational. The `offline.yml`
 nightly job runs all three sizes, uploads `offline-benchmark.json` as an
 artifact, and passes `benchmarks/offline-baseline.json` when that file exists.
-```
+
 ```sh
 python3 tools/vinograd_offline_benchmark.py --sizes 1000,100000 --output build/offline-benchmark.json
 ```

@@ -82,6 +82,15 @@ See [UPGRADING.md](UPGRADING.md) for the steps.
 
 - `project-manifest.json`, README, `docs/hardware.md` and `docs/security.md`
   agree on which outputs exist and in which build.
+- A scenario JSON that set any `interlock_*` flag to `false` could arm and fly
+  without the simulated ARM switch. It is now refused when the scenario is
+  loaded (exit 2, `interlocks_always_full:<key>`), and the engine always uses
+  the full interlock policy.
+- The offline package now includes `tools/downsample.py`. Before, Docker, the
+  offline workflow and the release workflow each copied the tool files by hand
+  and omitted it, so `make offline-demo` from the package failed with
+  `ModuleNotFoundError: downsample`. One `make offline-package DEST=<dir>` target
+  now stages the package for all three, and a test runs the demo from it.
 - The SQLite connection leak and the skipped Python test.
 
 ## [3.1.0] - 2026-12-27

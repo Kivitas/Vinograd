@@ -76,7 +76,7 @@ def test_reference_definitions_are_checked(tmp_path):
     write(
         tmp_path,
         "a.md",
-        "See [good][g] and [bad][x].\n\n[g]: b.md#target\n[x]: gone.md \"Title\"\n",
+        'See [good][g] and [bad][x].\n\n[g]: b.md#target\n[x]: gone.md "Title"\n',
     )
     assert problems_of(tmp_path) == [("a.md", 4, "gone.md", "file not found")]
 

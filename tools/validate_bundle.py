@@ -29,12 +29,29 @@ SCHEMA_DIR = Path(__file__).resolve().parents[1] / "schemas" / "bundle"
 ARTIFACTS = ("events", "status", "track")
 
 ANNOTATIONS = frozenset({"$schema", "$id", "$defs", "$comment", "title", "description", "format"})
-KEYWORDS = ANNOTATIONS | frozenset({
-    "$ref", "type", "const", "enum", "minimum", "maximum", "pattern", "required", "properties",
-    "additionalProperties", "items", "prefixItems", "minItems", "maxItems", "anyOf", "oneOf",
-    # Extensions: reject 5.0 where an integer is wanted; check bounds and finiteness of numeric strings.
-    "x-integerLiteral", "x-numericString",
-})
+KEYWORDS = ANNOTATIONS | frozenset(
+    {
+        "$ref",
+        "type",
+        "const",
+        "enum",
+        "minimum",
+        "maximum",
+        "pattern",
+        "required",
+        "properties",
+        "additionalProperties",
+        "items",
+        "prefixItems",
+        "minItems",
+        "maxItems",
+        "anyOf",
+        "oneOf",
+        # Extensions: reject 5.0 where an integer is wanted; check bounds and finiteness of numeric strings.
+        "x-integerLiteral",
+        "x-numericString",
+    }
+)
 
 
 class Issue(NamedTuple):
@@ -62,7 +79,8 @@ def _is_type(value: object, name: str) -> bool:
     # NaN, Infinity and integers too large for a double are not numbers here.
     if name == "integer":
         return not isinstance(value, bool) and (
-            isinstance(value, int) or (isinstance(value, float) and value.is_integer()))
+            isinstance(value, int) or (isinstance(value, float) and value.is_integer())
+        )
     if name == "number":
         return isinstance(value, (int, float)) and not isinstance(value, bool) and _finite(value)
     types: dict[str, type] = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None)}
@@ -329,8 +347,9 @@ def run_corpus(corpus: Path) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate an offline review bundle.")
     parser.add_argument("input", type=Path, help="bundle directory, manifest.json or legacy CSV")
-    parser.add_argument("--corpus", action="store_true",
-                        help="input is a fixture directory; compare each case with its expected.json")
+    parser.add_argument(
+        "--corpus", action="store_true", help="input is a fixture directory; compare each case with its expected.json"
+    )
     args = parser.parse_args(argv)
     if args.corpus:
         return run_corpus(args.input)

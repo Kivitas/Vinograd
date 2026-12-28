@@ -5,6 +5,7 @@ Used by the acceptance suite because /usr/bin/time is not guaranteed to
 exist on minimal hosts. RSS is the kernel-reported peak of the child
 process (resource.RUSAGE_CHILDREN), not an estimate.
 """
+
 from __future__ import annotations
 
 import json
@@ -23,11 +24,15 @@ def main() -> int:
     proc = subprocess.run(sys.argv[1:], stdout=sys.stderr)  # noqa: S603 (argv list, no shell)
     elapsed = time.perf_counter() - started
     usage = resource.getrusage(resource.RUSAGE_CHILDREN)
-    print(json.dumps({
-        "seconds": round(elapsed, 4),
-        "max_rss_kb": usage.ru_maxrss,
-        "exit_code": proc.returncode,
-    }))
+    print(
+        json.dumps(
+            {
+                "seconds": round(elapsed, 4),
+                "max_rss_kb": usage.ru_maxrss,
+                "exit_code": proc.returncode,
+            }
+        )
+    )
     return proc.returncode
 
 

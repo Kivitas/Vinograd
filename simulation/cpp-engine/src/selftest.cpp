@@ -174,14 +174,17 @@ int run_selftest() {
         check(c1.armed == 0 && c1.throttle_pct == 0.0, "guidance_needs_physical_switch");
         check(no_switch.phase() == FlightPhase::Pad, "guidance_stays_on_pad_disarmed");
 
-        GuidanceConfig open_cfg = gc;
-        open_cfg.interlocks = InterlockPolicy::unlatched();
-        FlightComputer no_switch_needed(open_cfg, false);
-        ActuatorCommand c2{};
-        for (int i = 0; i < 100; i++) c2 = no_switch_needed.update(truth, health, 0.1, false);
-        check(c2.armed == 1, "guidance_unlatched_arms_without_switch");
-        check(c2.throttle_pct > 0.0 || no_switch_needed.altitude_m() > 0.0,
-              "guidance_unlatched_flies");
+        const InterlockPolicy full_policy = InterlockPolicy::full();
+        check(full_policy.arm_switch_required && full_policy.require_nominal_health &&
+              full_policy.abort_on_unsafe_health && full_policy.geofence_enabled &&
+              full_policy.over_g_enabled, "guidance_full_policy_enables_every_rule");
+
+        hal_health_t unsafe{};
+        unsafe.state = HAL_STATE_SAFE;
+        FlightComputer unhealthy(gc, true);
+        ActuatorCommand c_bad{};
+        for (int i = 0; i < 10; i++) c_bad = unhealthy.update(truth, unsafe, 0.1, false);
+        check(c_bad.armed == 0, "guidance_full_policy_refuses_unsafe_health");
 
         FlightComputer armed(gc, true);
         ActuatorCommand c3{};

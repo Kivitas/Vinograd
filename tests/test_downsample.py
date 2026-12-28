@@ -44,8 +44,10 @@ def noisy_channel(name, rows, seed=7):
     """One spike-tool channel (sine plus Gaussian noise at 4 decimals) on a 100 Hz timeline."""
     offset, amplitude, cycles, noise = spike.CHANNELS[name]
     rng = random.Random(seed)  # noqa: S311 - reproducible synthetic data
-    values = [round(offset + amplitude * math.sin(2 * math.pi * cycles * index / (rows - 1)) + rng.gauss(0, noise), 4)
-              for index in range(rows)]
+    values = [
+        round(offset + amplitude * math.sin(2 * math.pi * cycles * index / (rows - 1)) + rng.gauss(0, noise), 4)
+        for index in range(rows)
+    ]
     if name == "altitude_m":
         values[rows * 2 // 3] += 3000
     return [index * 0.01 for index in range(rows)], values
@@ -63,13 +65,13 @@ def synthetic_data(rows, seed=11):
     for position, (key, label) in enumerate(review.CHANNELS):
         offset, amplitude, cycles, noise = spike.CHANNELS[key]
         samples = [
-            round(offset + amplitude * math.sin(2 * math.pi * cycles * index / rows) + noise * (rng.random() - .5), 4)
+            round(offset + amplitude * math.sin(2 * math.pi * cycles * index / rows) + noise * (rng.random() - 0.5), 4)
             for index in range(rows)
         ]
         # A run of missing values in some channels; the gap must not be bridged by any level.
         if position % 3 == 0:
             begin = rows // 5 + position
-            samples[begin:begin + rows // 100] = [None] * (rows // 100)
+            samples[begin : begin + rows // 100] = [None] * (rows // 100)
         channels.append({"key": key, "label": label, "unit": SCHEMA_UNITS[key], "samples": samples})
     return {
         "title": f"In-memory synthetic recording ({rows} rows)",
@@ -112,8 +114,10 @@ class DownsampleEdgeCaseTest(unittest.TestCase):
     METHODS = (("minmaxlttb", 1), ("minmaxlttb", 2), ("m4", 1))
 
     def reduce_all(self, t, v, bins, breaks=()):
-        return {f"{method}x{multiplier}": ds.reduce(t, v, bins, method, multiplier, breaks)
-                for method, multiplier in self.METHODS}
+        return {
+            f"{method}x{multiplier}": ds.reduce(t, v, bins, method, multiplier, breaks)
+            for method, multiplier in self.METHODS
+        }
 
     def test_short_series_is_returned_whole(self):
         t = [0.0, 0.5, 1.0, 2.0, 3.5]
@@ -170,8 +174,9 @@ class DownsampleEdgeCaseTest(unittest.TestCase):
         v[9001] = None
         breaks = [5000, 5001, 10_500]  # recording gaps reported by the caller (seq discontinuities)
         runs = ds.segments(t, v, breaks)
-        self.assertEqual(runs, [(0, 3000), (3400, 5000), (5000, 5001), (5001, 7000), (7001, 9001),
-                                (9002, 10_500), (10_500, 12_000)])
+        self.assertEqual(
+            runs, [(0, 3000), (3400, 5000), (5000, 5001), (5001, 7000), (7001, 9001), (9002, 10_500), (10_500, 12_000)]
+        )
         for name, reduction in self.reduce_all(t, v, 300, breaks).items():
             self.assertEqual(drawn_across_gap(t, v, reduction, breaks), [], name)
             self.assertEqual(len(reduction.gaps), len(runs) - 1, name)
@@ -186,8 +191,14 @@ class DownsampleEdgeCaseTest(unittest.TestCase):
             self.assertTrue(all(0 <= index < len(t) for index in reduction.indices), name)
 
     def test_non_monotonic_or_non_finite_time_is_rejected(self):
-        for t in ([0.0, 1.0, 1.0], [0.0, 2.0, 1.0], [0.0, math.nan, 2.0], [0.0, math.inf, 2.0], [0.0, "1", 2.0],
-                  [0.0, True, 2.0]):
+        for t in (
+            [0.0, 1.0, 1.0],
+            [0.0, 2.0, 1.0],
+            [0.0, math.nan, 2.0],
+            [0.0, math.inf, 2.0],
+            [0.0, "1", 2.0],
+            [0.0, True, 2.0],
+        ):
             for method, multiplier in self.METHODS:
                 with self.subTest(t=t, method=method), self.assertRaises(ds.ReviewError):
                     ds.reduce(t, [1.0, 2.0, 3.0], 2, method, multiplier)
@@ -260,11 +271,14 @@ class PixelMismatchAcceptanceTest(unittest.TestCase):
                 kept = ds.reduce(t, v, ACCEPTANCE_COLUMNS, method, multiplier).indices
                 reduced = spike.raster_spans([t[i] for i in kept], [v[i] for i in kept], ACCEPTANCE_COLUMNS, low, high)
                 measured[(name, method, multiplier)] = spike.raster_mismatch(reference, reduced)
-        worst = {candidate: max(error for (_, *key), error in measured.items() if tuple(key) == candidate)
-                 for candidate in candidates}
+        worst = {
+            candidate: max(error for (_, *key), error in measured.items() if tuple(key) == candidate)
+            for candidate in candidates
+        }
         chosen = next(candidate for candidate in candidates if worst[candidate] <= MISMATCH_LIMIT)
-        report = ", ".join(f"{method} x{multiplier}: {worst[(method, multiplier)]:.1%}"
-                           for method, multiplier in candidates)
+        report = ", ".join(
+            f"{method} x{multiplier}: {worst[(method, multiplier)]:.1%}" for method, multiplier in candidates
+        )
         self.assertEqual((review.PAGE_METHOD, review.PAGE_MULTIPLIER), chosen, report)
         self.assertGreater(worst[("minmaxlttb", 1)], MISMATCH_LIMIT, report)
         self.assertEqual(worst[("m4", 1)], 0.0, report)
@@ -281,7 +295,11 @@ def node_playwright():
         env["NODE_PATH"] = os.pathsep.join(filter(None, [env.get("NODE_PATH"), root]))
     probe = subprocess.run(
         [node, "-e", "require('playwright').chromium.launch().then(b => b.close())"],
-        capture_output=True, text=True, timeout=60, env=env, check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=env,
+        check=False,
     )
     return (node, env) if probe.returncode == 0 else None
 
@@ -330,8 +348,9 @@ class LargePageTest(unittest.TestCase):
         bundle = review.load_bundle(ROOT / "examples" / "offline")
         data = synthetic_data(50)
         self.assertEqual(set(data), set(bundle))
-        self.assertEqual([set(channel) for channel in data["channels"]],
-                         [set(channel) for channel in bundle["channels"]])
+        self.assertEqual(
+            [set(channel) for channel in data["channels"]], [set(channel) for channel in bundle["channels"]]
+        )
 
     def test_million_row_page_fits_budget_and_draws(self):
         rows = 1_000_000
@@ -360,8 +379,7 @@ class LargePageTest(unittest.TestCase):
                 self.assertEqual(level["v"], [raw["samples"][index] for index in indices])
                 reduction = ds.Reduction(indices, level["gaps"])
                 self.assertEqual(drawn_across_gap(data["times"], raw["samples"], reduction, breaks), [], raw["key"])
-        print(f"\n10^6 rows: page {size / 1e6:.2f} MB, build {elapsed:.1f} s, levels {info['levels']}",
-              file=sys.stderr)
+        print(f"\n10^6 rows: page {size / 1e6:.2f} MB, build {elapsed:.1f} s, levels {info['levels']}", file=sys.stderr)
 
         runtime = node_playwright()
         if runtime is None:
@@ -370,8 +388,9 @@ class LargePageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "review.html"
             target.write_bytes(html.encode("utf-8"))
-            result = subprocess.run([node, "-e", DRAW_CHECK, str(target)],
-                                    capture_output=True, text=True, timeout=300, env=env, check=False)
+            result = subprocess.run(
+                [node, "-e", DRAW_CHECK, str(target)], capture_output=True, text=True, timeout=300, env=env, check=False
+            )
         self.assertEqual(result.returncode, 0, result.stderr)
         outcome = json.loads(result.stdout.strip().splitlines()[-1])
         self.assertEqual(outcome["pageErrors"], [])

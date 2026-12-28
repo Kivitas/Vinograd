@@ -1,4 +1,6 @@
 """P0 safety hardening: default build boundary, fail-closed backend, tombstones."""
+
+import json
 import os
 import shutil
 import subprocess
@@ -24,6 +26,7 @@ class TestDefaultBuildBoundary(unittest.TestCase):
     def test_no_hardware_symbols_in_static_or_dynamic_tables(self):
         _flag_usage("nm not installed")
         import re
+
         pattern = r"(?i)sysfs|serial_open|linux_open|pwm_export|/dev/tty"
         for args in (["nm"], ["nm", "-D"]):
             command = [*(shutil.which(tool) or tool for tool in args), ENGINE]
@@ -44,12 +47,11 @@ class TestDefaultBuildBoundary(unittest.TestCase):
 
     def test_non_null_backend_exits_ex_config(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for extra in (["--backend", "serial"], ["--backend", "linux"],
-                          ["--serial-device", "/dev/ttyUSB0"]):
+            for extra in (["--backend", "serial"], ["--backend", "linux"], ["--serial-device", "/dev/ttyUSB0"]):
                 proc = subprocess.run(
-                    [ENGINE, "run", "--scenario", SCENARIO, "--output",
-                     os.path.join(tmp, "out.csv"), *extra],
-                    capture_output=True, text=True,
+                    [ENGINE, "run", "--scenario", SCENARIO, "--output", os.path.join(tmp, "out.csv"), *extra],
+                    capture_output=True,
+                    text=True,
                 )
                 self.assertEqual(proc.returncode, 78, (extra, proc.stderr))
                 self.assertIn("no hardware backend compiled", proc.stderr)
@@ -60,16 +62,60 @@ class TestDefaultBuildBoundary(unittest.TestCase):
             out = os.path.join(tmp, "out.csv")
             proc = subprocess.run(
                 [ENGINE, "run", "--scenario", SCENARIO, "--output", out],
-                capture_output=True, text=True,
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertTrue(os.path.getsize(out) > 0)
 
+    def test_scenario_cannot_disable_interlocks(self):
+        with open(SCENARIO, encoding="utf-8") as fh:
+            scenario = json.load(fh)
+        keys = (
+            "interlock_arm_switch",
+            "interlock_health",
+            "interlock_abort_on_unsafe",
+            "interlock_geofence",
+            "interlock_over_g",
+        )
+        for key in keys:
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "scenario.json")
+                with open(path, "w", encoding="utf-8") as fh:
+                    json.dump({**scenario, key: False}, fh)
+                proc = subprocess.run(
+                    [
+                        ENGINE,
+                        "run",
+                        "--scenario",
+                        path,
+                        "--output",
+                        os.path.join(tmp, "out.csv"),
+                        "--arm",
+                        "--steps",
+                        "5",
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertIn("interlocks_always_full:" + key, proc.stderr)
+        # Explicit true flags are still accepted.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "scenario.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({**scenario, **{key: True for key in keys}}, fh)
+            proc = subprocess.run(
+                [ENGINE, "run", "--scenario", path, "--output", os.path.join(tmp, "out.csv"), "--steps", "5"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
 
 class TestCliTombstones(unittest.TestCase):
     def _run(self, *args: str, stdin=subprocess.DEVNULL) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, VINOGRAD, *args], capture_output=True,
-                              text=True, cwd=ROOT, stdin=stdin)
+        return subprocess.run([sys.executable, VINOGRAD, *args], capture_output=True, text=True, cwd=ROOT, stdin=stdin)
 
     def test_interlocks_none_removed_with_tombstone(self):
         proc = self._run("run", "--guidance", "--arm", "--interlocks", "none")
@@ -85,18 +131,26 @@ class TestCliTombstones(unittest.TestCase):
         proc = self._run("run", "--guidance", "--arm", "--backend", "serial", "--hardware")
         self.assertEqual(proc.returncode, 2)
         self.assertIn("requires --ack", proc.stderr)
-        proc = self._run("run", "--guidance", "--arm", "--backend", "serial",
-                         "--hardware", "--ack", "I have read docs/safety.md")
+        proc = self._run(
+            "run", "--guidance", "--arm", "--backend", "serial", "--hardware", "--ack", "I have read docs/safety.md"
+        )
         # Non-interactive stdin is refused before any hardware is opened.
         self.assertEqual(proc.returncode, 2)
         self.assertIn("interactive TTY", proc.stderr)
 
     def test_scenario_generator_rejects_interlocks_none(self):
         proc = subprocess.run(
-            [sys.executable, os.path.join(ROOT, "simulation", "python-scenarios",
-                                          "generate_scenario.py"),
-             "--output", os.devnull, "--interlocks", "none"],
-            capture_output=True, text=True, cwd=ROOT,
+            [
+                sys.executable,
+                os.path.join(ROOT, "simulation", "python-scenarios", "generate_scenario.py"),
+                "--output",
+                os.devnull,
+                "--interlocks",
+                "none",
+            ],
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
         )
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("removed in 4.0.0", proc.stderr)
@@ -104,17 +158,51 @@ class TestCliTombstones(unittest.TestCase):
     def test_generated_scenario_always_has_full_interlocks(self):
         sys.path.insert(0, os.path.join(ROOT, "simulation", "python-scenarios"))
         import generate_scenario
-        scenario = generate_scenario.build(generate_scenario.argparse.Namespace(
-            city=None, lat=0.0, lon=0.0, altitude_m=0.0, duration_s=1.0, step_us=100000,
-            seed=1, name="x", guidance=True, interlocks="full", heading=90.0, speed=15.0,
-            vertical_speed=0.0, turn_rate=2.0, temp_c=20.0, humidity=45.0, satellites=11,
-            hdop=0.8, accelerate=1, load_pct=45.0, recharge_watts=10.0, dry_mass_kg=18.0,
-            prop_mass_kg=6.0, thrust_n=900.0, burn_time_s=6.0, drag_area=0.009,
-            target_apogee_m=3000.0, geofence_radius_m=2000.0, max_g=12.0, max_pitch_deg=20.0,
-            fault_mask=0, fault_start=-1, fault_end=-1,
-        ))
-        for key in ("interlock_arm_switch", "interlock_health", "interlock_abort_on_unsafe",
-                    "interlock_geofence", "interlock_over_g"):
+
+        scenario = generate_scenario.build(
+            generate_scenario.argparse.Namespace(
+                city=None,
+                lat=0.0,
+                lon=0.0,
+                altitude_m=0.0,
+                duration_s=1.0,
+                step_us=100000,
+                seed=1,
+                name="x",
+                guidance=True,
+                interlocks="full",
+                heading=90.0,
+                speed=15.0,
+                vertical_speed=0.0,
+                turn_rate=2.0,
+                temp_c=20.0,
+                humidity=45.0,
+                satellites=11,
+                hdop=0.8,
+                accelerate=1,
+                load_pct=45.0,
+                recharge_watts=10.0,
+                dry_mass_kg=18.0,
+                prop_mass_kg=6.0,
+                thrust_n=900.0,
+                burn_time_s=6.0,
+                drag_area=0.009,
+                target_apogee_m=3000.0,
+                geofence_radius_m=2000.0,
+                max_g=12.0,
+                max_pitch_deg=20.0,
+                fault_mask=0,
+                fault_start=-1,
+                fault_end=-1,
+            )
+        )
+        for key in (
+            "interlock_arm_switch",
+            "interlock_health",
+            "interlock_abort_on_unsafe",
+            "interlock_geofence",
+            "interlock_over_g",
+        ):
             self.assertTrue(scenario[key], key)
 
 

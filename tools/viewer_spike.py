@@ -130,8 +130,10 @@ def write_bundle(directory: Path, rows: int, seed: int = 7) -> None:
             writer.writerow([ORIGIN_US + index * PERIOD_US, index, *values])
     last = rows - 1
     marks = (0, last // 4, last // 2, rows * 2 // 3, last)
-    events = [{"timestamp_us": ORIGIN_US + index * PERIOD_US, "label": label}
-              for index, label in zip(marks, EVENTS, strict=True)]
+    events = [
+        {"timestamp_us": ORIGIN_US + index * PERIOD_US, "label": label}
+        for index, label in zip(marks, EVENTS, strict=True)
+    ]
     (directory / "events.json").write_text(json.dumps(events), encoding="utf-8")
     manifest = {
         "version": 1,
@@ -332,10 +334,13 @@ def write_reduced_bundle(source: Path, target: Path, n_out: int) -> dict:
             indices = minmax_lttb(x, series, n_out * multiplier)
             reduced = raster_spans([x[i] for i in indices], [series[i] for i in indices], n_out, low, high)
             sweep[f"{sweep_name}_x{multiplier}"] = raster_mismatch(reference, reduced)
-    per_channel_json = json.dumps({
-        name: {"t": [round(x[i] / 1e6, 6) for i in chosen], "v": [columns[name][i] for i in chosen]}
-        for name, chosen in per_channel.items()
-    }, separators=(",", ":"))
+    per_channel_json = json.dumps(
+        {
+            name: {"t": [round(x[i] / 1e6, 6) for i in chosen], "v": [columns[name][i] for i in chosen]}
+            for name, chosen in per_channel.items()
+        },
+        separators=(",", ":"),
+    )
     return {
         "rows_kept": len(rows),
         "reduce_seconds": reduce_seconds,
@@ -368,18 +373,25 @@ def generate_worker(bundle: Path, output: Path) -> None:
     except (OSError, StopIteration, ValueError):
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         peak_bytes = peak if sys.platform == "darwin" else peak * 1024
-    print(json.dumps({
-        "load_seconds": loaded - started,
-        "render_seconds": rendered - loaded,
-        "generate_seconds": finished - started,
-        "peak_rss_bytes": peak_bytes,
-    }))
+    print(
+        json.dumps(
+            {
+                "load_seconds": loaded - started,
+                "render_seconds": rendered - loaded,
+                "generate_seconds": finished - started,
+                "peak_rss_bytes": peak_bytes,
+            }
+        )
+    )
 
 
 def measure_generation(bundle: Path, output: Path) -> dict:
     process = subprocess.run(
         [sys.executable, str(Path(__file__).resolve()), "--worker", str(bundle), str(output)],
-        check=True, capture_output=True, text=True, timeout=1800,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=1800,
     )
     return json.loads(process.stdout)
 
@@ -404,7 +416,11 @@ def measure_browser(page: Path, runs: int) -> dict | None:
         return None
     process = subprocess.run(
         [node, "-e", BROWSER_SCRIPT, str(page.resolve()), str(runs)],
-        capture_output=True, text=True, timeout=3600, env=node_environment(), check=False,
+        capture_output=True,
+        text=True,
+        timeout=3600,
+        env=node_environment(),
+        check=False,
     )
     if process.returncode:
         print(f"browser measurement failed for {page}: {process.stderr[-2000:]}", file=sys.stderr)
@@ -440,15 +456,21 @@ def markdown_table(cases: list[dict]) -> str:
     ]
     for case in cases:
         browser = case.get("browser") or {}
-        lines.append(" | ".join([
-            f"| {case['case']}", f"{case['rows_in_page']:,}",
-            number(case["generation"]["generate_seconds"], 2),
-            number(case["generation"]["peak_rss_bytes"], 0, 1e6),
-            number(case["html_bytes"], 2, 1e6),
-            number(browser.get("first_plot_ms")), number(browser.get("first_frame_ms")),
-            number(browser.get("redraw_ms")),
-            number(browser.get("js_heap_bytes"), 0, 1e6) + " |",
-        ]))
+        lines.append(
+            " | ".join(
+                [
+                    f"| {case['case']}",
+                    f"{case['rows_in_page']:,}",
+                    number(case["generation"]["generate_seconds"], 2),
+                    number(case["generation"]["peak_rss_bytes"], 0, 1e6),
+                    number(case["html_bytes"], 2, 1e6),
+                    number(browser.get("first_plot_ms")),
+                    number(browser.get("first_frame_ms")),
+                    number(browser.get("redraw_ms")),
+                    number(browser.get("js_heap_bytes"), 0, 1e6) + " |",
+                ]
+            )
+        )
     return "\n".join(lines)
 
 
@@ -459,8 +481,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", type=Path, default=Path("build/viewer-spike"))
     parser.add_argument("--rows", default="1000,100000,1000000", help="comma-separated row counts")
-    parser.add_argument("--reduce-from", type=int, default=100_000,
-                        help="also build a MinMaxLTTB reduction for bundles with at least this many rows")
+    parser.add_argument(
+        "--reduce-from",
+        type=int,
+        default=100_000,
+        help="also build a MinMaxLTTB reduction for bundles with at least this many rows",
+    )
     parser.add_argument("--runs", type=int, default=3, help="browser runs per page (median reported)")
     args = parser.parse_args()
     counts = [int(value) for value in args.rows.split(",") if value]
@@ -487,25 +513,35 @@ def main() -> None:
             generation = measure_generation(source, page)
             print(f"{name}: generated in {generation['generate_seconds']:.1f}s", file=sys.stderr)
             browser = measure_browser(page, args.runs)
-            cases.append({
-                "case": name,
-                "source_rows": rows,
-                "rows_in_page": rows_in_page,
-                "generation": generation,
-                "html_bytes": page.stat().st_size,
-                "browser": browser,
-                "reduction": reduction,
-            })
+            cases.append(
+                {
+                    "case": name,
+                    "source_rows": rows,
+                    "rows_in_page": rows_in_page,
+                    "generation": generation,
+                    "html_bytes": page.stat().st_size,
+                    "browser": browser,
+                    "reduction": reduction,
+                }
+            )
             print(json.dumps(cases[-1]), file=sys.stderr)
 
     try:
-        chromium = subprocess.run(
-            [shutil.which("node") or "node", "-e",
-             "require('playwright').chromium.launch()"
-             ".then(async b => { console.log(b.version()); await b.close(); })"],
-            capture_output=True, text=True, timeout=60,
-            env=node_environment(),
-        ).stdout.strip() or None
+        chromium = (
+            subprocess.run(
+                [
+                    shutil.which("node") or "node",
+                    "-e",
+                    "require('playwright').chromium.launch()"
+                    ".then(async b => { console.log(b.version()); await b.close(); })",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env=node_environment(),
+            ).stdout.strip()
+            or None
+        )
     except OSError:
         chromium = None
     result = {

@@ -1,4 +1,5 @@
 """Export-time pyramid, summaries, integrity, privacy and compare for the offline reviewer."""
+
 import contextlib
 import csv
 import hashlib
@@ -79,8 +80,9 @@ class PyramidTest(unittest.TestCase):
             self.assertIsNone(payload["timeline"])
             self.assertGreaterEqual(len(payload["levels"]), 1)
             self.assertEqual(payload["levels"][0]["method"], "m4")
-            altitude, thrust = (next(ch for ch in payload["channels"] if ch["key"] == key)
-                                for key in ("altitude_m", "thrust_n"))
+            altitude, thrust = (
+                next(ch for ch in payload["channels"] if ch["key"] == key) for key in ("altitude_m", "thrust_n")
+            )
             coarse = altitude["levels"][0]
             self.assertEqual(len(coarse["t"]), len(coarse["v"]))
             self.assertTrue(thrust["levels"][0]["gaps"], "the missing sample breaks the line")
@@ -93,8 +95,10 @@ class PyramidTest(unittest.TestCase):
     def test_summary_not_downsampled_when_reduction_would_drop_max(self):
         values = [0.0] * 1000
         values[505] = 99.0
-        data = {"times": [i * 0.1 for i in range(1000)],
-                "channels": [{"key": "x", "label": "x", "unit": "", "samples": values}]}
+        data = {
+            "times": [i * 0.1 for i in range(1000)],
+            "channels": [{"key": "x", "label": "x", "unit": "", "samples": values}],
+        }
         summary = review.summarize(data, None, None, "m/s")[3][0]
         stride = values[::100]
         self.assertEqual(summary["max"], 99.0)
@@ -104,6 +108,7 @@ class PyramidTest(unittest.TestCase):
         import random
 
         import downsample
+
         rng = random.Random(3)  # noqa: S311 - synthetic test data
         n = 4000
         times = [i * 0.01 for i in range(n)]
@@ -174,8 +179,12 @@ class PrivacyTest(unittest.TestCase):
             self.assertIsNone(payload["track"])
             self.assertEqual(payload["artifacts"]["track"], "Removed (--strip-location)")
             self.assertNotIn("coordinates", json.dumps(payload["track"]))
-            self.assertNotIn("track_attribution", json.dumps({"x": payload.get("track_attribution")})
-                             if payload.get("track_attribution") != "Location stripped" else "")
+            self.assertNotIn(
+                "track_attribution",
+                json.dumps({"x": payload.get("track_attribution")})
+                if payload.get("track_attribution") != "Location stripped"
+                else "",
+            )
 
             report_dir = Path(tmp) / "report"
             code, _, err = run_cli("export", str(bundle), "--strip-location", "--output", str(report_dir))
@@ -207,8 +216,15 @@ class CompareTest(unittest.TestCase):
     def test_strip_location_applies_to_both_runs(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "compare.html"
-            code, _, err = run_cli("view", str(ROOT / "examples" / "offline"), "--compare",
-                                   str(ROOT / "examples" / "offline"), "--strip-location", "--output", str(out))
+            code, _, err = run_cli(
+                "view",
+                str(ROOT / "examples" / "offline"),
+                "--compare",
+                str(ROOT / "examples" / "offline"),
+                "--strip-location",
+                "--output",
+                str(out),
+            )
             self.assertEqual(code, 0, err)
             payload = embedded(out.read_text(encoding="utf-8"))
             self.assertIsNone(payload["track"])

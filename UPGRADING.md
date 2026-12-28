@@ -25,8 +25,10 @@ until the switch is held. That is the intended behaviour.
 
 What breaks: scripts or scenarios that depended on arming with no switch, or
 on disabling health/geofence/over-g aborts. A scenario JSON with any
-`interlock_*` flag set to `false` is refused by the hardware gate; the
-console and the scenario generator no longer emit such flags.
+`interlock_*` flag set to anything other than `true` is refused when the
+scenario is loaded, in both the default and hardware builds: `sim-engine`
+exits 2 with `interlocks_always_full:<key>`. The console and the scenario
+generator no longer emit such flags.
 
 ### Hardware output is an opt-in build
 

@@ -1,4 +1,5 @@
 """MCAP and Parquet interchange exporters for the offline reviewer."""
+
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import importlib.util
@@ -24,19 +25,19 @@ HAS_PYARROW = importlib.util.find_spec("pyarrow") is not None
 def read_string(blob: bytes, offset: int) -> tuple[str, int]:
     (length,) = struct.unpack_from("<I", blob, offset)
     start = offset + 4
-    return blob[start:start + length].decode("utf-8"), start + length
+    return blob[start : start + length].decode("utf-8"), start + length
 
 
 def parse_mcap(blob: bytes) -> dict:
     assert blob.startswith(MAGIC) and blob.endswith(MAGIC)
-    body = blob[len(MAGIC):-len(MAGIC)]
+    body = blob[len(MAGIC) : -len(MAGIC)]
     offset = 0
     records = []
     while offset < len(body):
         opcode, length = struct.unpack_from("<BQ", body, offset)
         start = offset
         offset += 9
-        content = body[offset:offset + length]
+        content = body[offset : offset + length]
         assert len(content) == length
         offset += length
         records.append((opcode, start + len(MAGIC), content))
@@ -60,14 +61,22 @@ def parse_mcap(blob: bytes) -> dict:
                 value, pos = read_string(content, pos)
                 metadata[key] = value
             parsed["channels"][channel_id] = {
-                "schema_id": schema_id, "topic": topic, "encoding": encoding, "metadata": metadata,
+                "schema_id": schema_id,
+                "topic": topic,
+                "encoding": encoding,
+                "metadata": metadata,
             }
         elif opcode == extras.OP_MESSAGE:
             channel_id, sequence, log_time, publish_time = struct.unpack_from("<HIQQ", content, 0)
-            parsed["messages"].append({
-                "channel_id": channel_id, "sequence": sequence, "log_time": log_time,
-                "publish_time": publish_time, "payload": json.loads(content[22:].decode("utf-8")),
-            })
+            parsed["messages"].append(
+                {
+                    "channel_id": channel_id,
+                    "sequence": sequence,
+                    "log_time": log_time,
+                    "publish_time": publish_time,
+                    "payload": json.loads(content[22:].decode("utf-8")),
+                }
+            )
         elif opcode == extras.OP_DATA_END:
             (crc,) = struct.unpack_from("<I", content, 0)
             parsed["data_crc"] = crc
@@ -96,13 +105,11 @@ class McapExportTest(unittest.TestCase):
             self.assertEqual(opcodes[-1], extras.OP_FOOTER)
             self.assertEqual(opcodes[-2], extras.OP_DATA_END)
             # CRC-32 covers every byte from the start of the file up to Data End.
-            self.assertEqual(parsed["data_crc"], zlib.crc32(blob[:parsed["data_end_offset"]]) & 0xFFFFFFFF)
+            self.assertEqual(parsed["data_crc"], zlib.crc32(blob[: parsed["data_end_offset"]]) & 0xFFFFFFFF)
             schema_names = {schema["name"] for schema in parsed["schemas"].values()}
             self.assertEqual(schema_names, {"vinograd/telemetry", "vinograd/events", "vinograd/status"})
             self.assertTrue(all(schema["encoding"] == "jsonschema" for schema in parsed["schemas"].values()))
-            telemetry = [
-                c for c in parsed["channels"].values() if c["topic"].startswith("/vinograd/telemetry/")
-            ]
+            telemetry = [c for c in parsed["channels"].values() if c["topic"].startswith("/vinograd/telemetry/")]
             self.assertTrue(telemetry)
             self.assertTrue(all(c["encoding"] == "json" for c in parsed["channels"].values()))
             self.assertTrue(all(c["metadata"].get("unit") is not None for c in telemetry))
@@ -135,7 +142,8 @@ class McapExportTest(unittest.TestCase):
             self.assertEqual(first.read_bytes(), second.read_bytes())
             stripped = Path(tmp) / "stripped.mcap"
             code, _, err = run_cli(
-                "export", str(EXAMPLE), "--format", "mcap", "--strip-location", "--output", str(stripped))
+                "export", str(EXAMPLE), "--format", "mcap", "--strip-location", "--output", str(stripped)
+            )
             self.assertEqual(code, 0, err)
             # The track is not part of the MCAP channels; stripping does not change the data section.
             self.assertEqual(first.read_bytes(), stripped.read_bytes())
@@ -143,12 +151,13 @@ class McapExportTest(unittest.TestCase):
     def test_window_options_are_rejected_for_interchange_formats(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, _, err = run_cli(
-                "export", str(EXAMPLE), "--format", "mcap", "--start", "0", "--output", str(Path(tmp) / "x.mcap"))
+                "export", str(EXAMPLE), "--format", "mcap", "--start", "0", "--output", str(Path(tmp) / "x.mcap")
+            )
             self.assertEqual(code, 1)
             self.assertIn("exports the whole recording", err)
             code, _, err = run_cli(
-                "export", str(EXAMPLE), "--format", "parquet", "--keep", "2",
-                "--output", str(Path(tmp) / "x.parquet"))
+                "export", str(EXAMPLE), "--format", "parquet", "--keep", "2", "--output", str(Path(tmp) / "x.parquet")
+            )
             self.assertEqual(code, 1)
             self.assertIn("exports the whole recording", err)
 
@@ -168,7 +177,8 @@ class McapExportTest(unittest.TestCase):
             # No timestamps_us or events in a bare CSV: elapsed time in ns, no events/status channels.
             self.assertFalse(any(c["topic"] == "/vinograd/events" for c in channels))
             telemetry_id = next(
-                cid for cid, ch in parsed["channels"].items() if ch["topic"].startswith("/vinograd/telemetry/"))
+                cid for cid, ch in parsed["channels"].items() if ch["topic"].startswith("/vinograd/telemetry/")
+            )
             messages = [m for m in parsed["messages"] if m["channel_id"] == telemetry_id]
             self.assertEqual(len(messages), 2)
             # The CSV timestamp_us column becomes MCAP nanoseconds; no events/status files exist.
@@ -179,6 +189,7 @@ class McapExportTest(unittest.TestCase):
         if importlib.util.find_spec("mcap") is None:
             self.skipTest("mcap Python package is not installed")
         from mcap.reader import make_reader  # type: ignore[import-not-found]
+
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "pkg.mcap"
             self.assertEqual(run_cli("export", str(EXAMPLE), "--format", "mcap", "--output", str(target))[0], 0)
@@ -200,8 +211,10 @@ class McapExportTest(unittest.TestCase):
 class ParquetExportTest(unittest.TestCase):
     def test_missing_pyarrow_gives_a_clear_error(self):
         data = review.load_bundle(EXAMPLE)
-        with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch("importlib.import_module", side_effect=ImportError("no pyarrow")):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch("importlib.import_module", side_effect=ImportError("no pyarrow")),
+        ):
             with self.assertRaises(extras.ExtraUnavailable) as caught:
                 extras.write_parquet(data, Path(tmp) / "out.parquet")
             self.assertIn("pyarrow", str(caught.exception))
@@ -209,13 +222,15 @@ class ParquetExportTest(unittest.TestCase):
         if not HAS_PYARROW:
             with tempfile.TemporaryDirectory() as tmp:
                 code, _, err = run_cli(
-                    "export", str(EXAMPLE), "--format", "parquet", "--output", str(Path(tmp) / "x.parquet"))
+                    "export", str(EXAMPLE), "--format", "parquet", "--output", str(Path(tmp) / "x.parquet")
+                )
                 self.assertEqual(code, 1)
                 self.assertIn("pyarrow", err)
 
     @unittest.skipUnless(HAS_PYARROW, "pyarrow is not installed (optional extra)")
     def test_parquet_export_with_pyarrow(self):
         import pyarrow.parquet as pq  # type: ignore[import-not-found]
+
         data = review.load_bundle(EXAMPLE)
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "review.parquet"

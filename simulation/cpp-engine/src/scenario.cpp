@@ -119,17 +119,21 @@ bool load_scenario(const std::string &path, Scenario &out, std::string &error) {
     if (find_value(text, "guidance_enabled", raw_bool))
         out.guidance_enabled = raw_bool == "true";
     /* Legacy scenarios may still carry allow_arming; it is deliberately
-     * ignored because permission is no longer a gate. */
-    if (find_value(text, "interlock_arm_switch", raw_bool))
-        out.interlock_arm_switch = raw_bool == "true";
-    if (find_value(text, "interlock_health", raw_bool))
-        out.interlock_health = raw_bool == "true";
-    if (find_value(text, "interlock_abort_on_unsafe", raw_bool))
-        out.interlock_abort_on_unsafe = raw_bool == "true";
-    if (find_value(text, "interlock_geofence", raw_bool))
-        out.interlock_geofence = raw_bool == "true";
-    if (find_value(text, "interlock_over_g", raw_bool))
-        out.interlock_over_g = raw_bool == "true";
+     * ignored because permission is no longer a gate. Interlocks have one
+     * profile (`full`): a scenario may confirm an interlock is on, but it
+     * cannot turn one off. Refusing the file is fail-closed and explains why. */
+    for (const char *key : {"interlock_arm_switch", "interlock_health",
+                            "interlock_abort_on_unsafe", "interlock_geofence",
+                            "interlock_over_g"}) {
+        std::string raw;
+        if (!find_value(text, key, raw)) continue;
+        while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.back())))
+            raw.pop_back();
+        if (raw != "true") {
+            error = std::string("interlocks_always_full:") + key;
+            return false;
+        }
+    }
     get_double(text, "dry_mass_kg", out.dry_mass_kg);
     get_double(text, "prop_mass_kg", out.prop_mass_kg);
     get_double(text, "thrust_n", out.thrust_n);

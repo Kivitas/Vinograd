@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check that the toolchains and generated files needed by `make` are present."""
+
 from __future__ import annotations
 
 import shutil

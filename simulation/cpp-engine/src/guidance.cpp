@@ -6,11 +6,9 @@
  * attitude dynamics, Dryden gusts, 3-band ISA aerodynamics and two-stage
  * reefed parachute recovery).
  *
- * Every protective rule is a policy flag, not a hard-coded gate. The
- * default policy mirrors a crewed pad flow (physical ARM switch, nominal
- * health, geofence and over-g aborts). `InterlockPolicy::unlatched()`
- * disables all four for headless/full-envelope experimentation, leaving
- * only the physical abort input.
+ * Interlocks have one profile: full (physical ARM switch, nominal health,
+ * geofence and over-g aborts). No scenario field, CLI flag or config file
+ * can disable a rule; there is no unlatch path.
  *
  * A real vehicle needs an independently reviewed 6-DOF model, HIL
  * testing and range-safety approval. See LICENSE.

@@ -1,17 +1,16 @@
-//! crypto.rs - SHA-256, HMAC-SHA256 and AES-256-CTR, std-only.
+//! crypto.rs - SHA-256, HMAC-SHA256, legacy AES-256-CTR and the envelope formats.
 //!
-//! Why implement rather than depend: the telemetry core must build in
-//! offline/air-gapped toolchains with no crates.io access. These
-//! primitives are verified against published test vectors in
-//! `selftest()` (FIPS-197, FIPS-180-4, RFC 4231), so correctness is
-//! demonstrable rather than asserted.
+//! The sealed telemetry envelope (format version 2, `seal_aead` / `open_aead`) uses
+//! ChaCha20-Poly1305 from the pinned RustCrypto `chacha20poly1305` crate (RFC 8439).
+//! The magic, version byte and ciphertext length are in the authenticated data.
 //!
-//! Honest limitation: this implementation is not constant-time and has
-//! not been side-channel audited. It is appropriate for a ground-based
-//! demonstrator; production firmware should link a vetted library
-//! (e.g. a FIPS-validated module) behind the same envelope interface.
+//! SHA-256, HMAC-SHA256 and AES-256-CTR are hand-written std-only primitives, kept so
+//! the audit hash chain, frame tags and legacy envelopes still build offline. They are
+//! verified against published test vectors in `selftest()` (FIPS-197, FIPS-180-4,
+//! RFC 4231) but are not constant-time and have not been side-channel audited. They are
+//! appropriate for a ground-based demonstrator only.
 //!
-//! Construction: encrypt-then-MAC.
+//! Legacy construction (encrypt-then-MAC):
 //!   enc_key = SHA256(master || "enc"), mac_key = SHA256(master || "mac")
 //!   ciphertext = AES-256-CTR(enc_key, nonce128) over plaintext
 //!   tag = HMAC-SHA256(mac_key, header || nonce || ciphertext)

@@ -1,6 +1,7 @@
 repos:
+  # Keep this rev equal to ruff in requirements-dev.txt so hooks and CI agree.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.8.0
+    rev: v0.16.9
     hooks:
       - id: ruff
         args: [--fix]

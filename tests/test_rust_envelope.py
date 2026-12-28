@@ -1,4 +1,5 @@
 """CLI checks for the rust-guard AEAD envelope (format version 2)."""
+
 import json
 from pathlib import Path
 import subprocess
@@ -17,7 +18,8 @@ class RustEnvelopeTest(unittest.TestCase):
         self.root = Path(directory.name)
         self.key = self.root / "key.hex"
         result = subprocess.run(
-            [str(GUARD), "keygen", "--out", str(self.key)], capture_output=True, text=True, check=False)
+            [str(GUARD), "keygen", "--out", str(self.key)], capture_output=True, text=True, check=False
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.plain = self.root / "telemetry.csv"
         self.plain.write_text("timestamp_us,altitude_m\n1000000,12.5\n1010000,13.5\n", encoding="utf-8")
@@ -58,7 +60,8 @@ class RustEnvelopeTest(unittest.TestCase):
                 path = self.root / f"tampered-{name}.tse"
                 path.write_bytes(bytes(tampered))
                 result = self.run_guard(
-                    "open", "--key", str(self.key), "--in", str(path), "--out", str(self.root / "out.csv"))
+                    "open", "--key", str(self.key), "--in", str(path), "--out", str(self.root / "out.csv")
+                )
                 self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
                 self.assertIn("integrity_check_failed", result.stdout + result.stderr)
 
@@ -76,7 +79,8 @@ class RustEnvelopeTest(unittest.TestCase):
                 path = self.root / f"{name}.tse"
                 path.write_bytes(blob)
                 result = self.run_guard(
-                    "open", "--key", str(self.key), "--in", str(path), "--out", str(self.root / "out.csv"))
+                    "open", "--key", str(self.key), "--in", str(path), "--out", str(self.root / "out.csv")
+                )
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
     def test_wrong_key_and_bad_key_file(self):
@@ -84,16 +88,24 @@ class RustEnvelopeTest(unittest.TestCase):
         other = self.root / "other.hex"
         self.assertEqual(self.run_guard("keygen", "--out", str(other)).returncode, 0)
         result = self.run_guard(
-            "open", "--key", str(other), "--in", str(self.sealed), "--out", str(self.root / "out.csv"))
+            "open", "--key", str(other), "--in", str(self.sealed), "--out", str(self.root / "out.csv")
+        )
         self.assertEqual(result.returncode, 3)
         short = self.root / "short.hex"
         short.write_text("00" * 16, encoding="utf-8")
         result = self.run_guard(
-            "open", "--key", str(short), "--in", str(self.sealed), "--out", str(self.root / "out.csv"))
+            "open", "--key", str(short), "--in", str(self.sealed), "--out", str(self.root / "out.csv")
+        )
         self.assertEqual(result.returncode, 2)
         missing = self.run_guard(
-            "open", "--key", str(self.root / "missing.hex"), "--in", str(self.sealed),
-            "--out", str(self.root / "out.csv"))
+            "open",
+            "--key",
+            str(self.root / "missing.hex"),
+            "--in",
+            str(self.sealed),
+            "--out",
+            str(self.root / "out.csv"),
+        )
         self.assertEqual(missing.returncode, 2)
 
 

@@ -14,6 +14,7 @@ Supported inputs (local files only; nothing is downloaded):
 Features are indexed by 1-degree grid cells (cell_lat, cell_lon) for
 fast regional lookup, plus a centroid coordinate per feature.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -61,14 +62,14 @@ def connect(db_path: str) -> sqlite3.Connection:
     return conn
 
 
-def insert(conn, source, name, kind, lat, lon, counter,
-           subtype: str = "", ele_m: float | None = None, radius_m: float = 0.0):
+def insert(
+    conn, source, name, kind, lat, lon, counter, subtype: str = "", ele_m: float | None = None, radius_m: float = 0.0
+):
     conn.execute(
         "INSERT INTO osm_features(source,name,kind,subtype,ele_m,radius_m,"
         "centroid_lat,centroid_lon,cell_lat,cell_lon)"
         " VALUES(?,?,?,?,?,?,?,?,?,?)",
-        (source, name, kind, subtype, ele_m, radius_m, lat, lon,
-         int(lat // 1), int(lon // 1)),
+        (source, name, kind, subtype, ele_m, radius_m, lat, lon, int(lat // 1), int(lon // 1)),
     )
     return counter + 1
 
@@ -125,9 +126,18 @@ def ingest_geojson(conn, path, counter, bbox=None, max_features=None) -> int:
             kind = str(feat.get("geometry", {}).get("type", ""))
             subtype = ""
         ele_m = osm_pbf.parse_ele_m(str_props.get("ele"))
-        counter = insert(conn, path, str(props.get("name", "")),
-                         kind, clat, clon, counter,
-                         subtype=subtype, ele_m=ele_m, radius_m=rad)
+        counter = insert(
+            conn,
+            path,
+            str(props.get("name", "")),
+            kind,
+            clat,
+            clon,
+            counter,
+            subtype=subtype,
+            ele_m=ele_m,
+            radius_m=rad,
+        )
         inserted += 1
         if max_features is not None and inserted >= max_features:
             break
@@ -143,8 +153,9 @@ def ingest_osm_xml(conn, path, counter, bbox=None, max_features=None) -> int:
         if elem.tag != "node":
             elem.clear()
             continue
-        tags = {t.get("k"): t.get("v") for t in elem.findall("tag")
-                if t.get("k") is not None and t.get("v") is not None}
+        tags = {
+            t.get("k"): t.get("v") for t in elem.findall("tag") if t.get("k") is not None and t.get("v") is not None
+        }
         cls = osm_pbf.classify_tags(tags)
         if cls is not None:
             lat, lon = float(elem.get("lat")), float(elem.get("lon"))
@@ -154,8 +165,9 @@ def ingest_osm_xml(conn, path, counter, bbox=None, max_features=None) -> int:
                     elem.clear()
                     continue
             ele_m = osm_pbf.parse_ele_m(tags.get("ele"))
-            counter = insert(conn, path, tags.get("name", ""), cls[0], lat, lon,
-                             counter, subtype=cls[1], ele_m=ele_m, radius_m=0.0)
+            counter = insert(
+                conn, path, tags.get("name", ""), cls[0], lat, lon, counter, subtype=cls[1], ele_m=ele_m, radius_m=0.0
+            )
             inserted += 1
             if max_features is not None and inserted >= max_features:
                 elem.clear()
@@ -183,25 +195,24 @@ def ingest_pbf(conn, path, counter, bbox=None, max_features=None) -> int:
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True)  # noqa: S603 (argv list, no shell)
             if proc.returncode != 0:
-                raise RuntimeError(f"osmium export failed ({proc.returncode}): "
-                                   f"{proc.stderr.strip()[:200]}")
+                raise RuntimeError(f"osmium export failed ({proc.returncode}): {proc.stderr.strip()[:200]}")
             return ingest_geojson(conn, tmp, counter, bbox, max_features)
         except Exception as exc:
             # A broken/old osmium must not wedge indexing: fall back to
             # the stdlib reader, loudly, with the same bbox/cap semantics.
-            print(json.dumps({"warning": "osmium_failed_falling_back",
-                              "reason": str(exc)[:300]}), file=sys.stderr)
+            print(json.dumps({"warning": "osmium_failed_falling_back", "reason": str(exc)[:300]}), file=sys.stderr)
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
 
-    print(json.dumps({"info": "using_stdlib_pbf_reader",
-                      "note": "install osmium for planet-scale extracts"}),
-          file=sys.stderr)
+    print(
+        json.dumps({"info": "using_stdlib_pbf_reader", "note": "install osmium for planet-scale extracts"}),
+        file=sys.stderr,
+    )
     for inserted, (lat, lon, name, kind, subtype, ele_m, radius_m) in enumerate(
-            osm_pbf.iter_features(path, bbox=bbox, include_ways=True), 1):
-        counter = insert(conn, path, name, kind, lat, lon, counter,
-                         subtype=subtype, ele_m=ele_m, radius_m=radius_m)
+        osm_pbf.iter_features(path, bbox=bbox, include_ways=True), 1
+    ):
+        counter = insert(conn, path, name, kind, lat, lon, counter, subtype=subtype, ele_m=ele_m, radius_m=radius_m)
         if inserted % 5000 == 0:
             conn.commit()
         if max_features is not None and inserted >= max_features:
@@ -216,8 +227,7 @@ def main(argv=None) -> int:
     ap.add_argument("--db", default=os.path.join("storage", "osm_world_index.sqlite"))
     ap.add_argument("--query-cell", help='cell "lat,lon" integer degrees, e.g. "37,-123"')
     ap.add_argument("--bbox", help='clip to "minlat,minlon,maxlat,maxlon" (planet indexing)')
-    ap.add_argument("--max-features", type=int, default=None,
-                    help="stop after this many named features")
+    ap.add_argument("--max-features", type=int, default=None, help="stop after this many named features")
     args = ap.parse_args(argv)
 
     if args.query_cell:
@@ -226,7 +236,8 @@ def main(argv=None) -> int:
         rows = conn.execute(
             "SELECT name,kind,centroid_lat,centroid_lon,subtype,ele_m,radius_m FROM osm_features"
             " WHERE cell_lat=? AND cell_lon=? ORDER BY name LIMIT 50",
-            (int(lat_s), int(lon_s))).fetchall()
+            (int(lat_s), int(lon_s)),
+        ).fetchall()
         print(json.dumps({"cell": [int(lat_s), int(lon_s)], "features": rows}, default=str))
         return 0
 
@@ -248,8 +259,11 @@ def main(argv=None) -> int:
     else:
         print(json.dumps({"error": "unsupported_extension", "input": args.input}), file=sys.stderr)
         return 2
-    print(json.dumps({"input": args.input, "inserted": counter - before, "total": counter,
-                      "bbox": list(bbox) if bbox else None}))
+    print(
+        json.dumps(
+            {"input": args.input, "inserted": counter - before, "total": counter, "bbox": list(bbox) if bbox else None}
+        )
+    )
     return 0
 
 

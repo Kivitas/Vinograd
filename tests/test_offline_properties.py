@@ -74,8 +74,13 @@ if st is None:
 
 else:
     from conftest import (
-        artifact_paths, bad_uint_text, finite_floats, increasing_timestamps, malformed_text,
-        nonfinite_text, uint64s,
+        artifact_paths,
+        bad_uint_text,
+        finite_floats,
+        increasing_timestamps,
+        malformed_text,
+        nonfinite_text,
+        uint64s,
     )
 
     SCHEMA = json.loads(review.SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -132,8 +137,14 @@ else:
         assert review.parse_uint(value) == value
         assert review.parse_uint(str(value)) == value
 
-    @given(bad_uint_text | st.integers(max_value=-1) | st.integers(min_value=2**64) | st.floats() | st.booleans()
-           | st.none())
+    @given(
+        bad_uint_text
+        | st.integers(max_value=-1)
+        | st.integers(min_value=2**64)
+        | st.floats()
+        | st.booleans()
+        | st.none()
+    )
     def test_parse_uint_rejects_everything_else(value):
         with pytest.raises(ValueError):
             review.parse_uint(value)
@@ -174,7 +185,9 @@ else:
         warnings = []
         rows = review.read_events(
             [{"timestamp_us": good, "label": "kept"}, {"timestamp_us": bad, "label": "dropped"}],
-            "events", origin, warnings,
+            "events",
+            origin,
+            warnings,
         )
         assert [row["timestamp_us"] for row in rows] == [str(good)]
         assert len(warnings) == 1 and warnings[0].startswith("events, entry 2: ")
@@ -185,11 +198,19 @@ else:
         first, second = max(first, second), min(first, second)
         warnings = []
         review.track_segments(
-            {"type": "FeatureCollection", "features": [{
-                "type": "Feature", "properties": {"timestamps_us": [first, second]},
-                "geometry": {"type": "LineString", "coordinates": [[0, 0], [0.001, 0]]},
-            }]},
-            0, [], warnings,
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {"timestamps_us": [first, second]},
+                        "geometry": {"type": "LineString", "coordinates": [[0, 0], [0.001, 0]]},
+                    }
+                ],
+            },
+            0,
+            [],
+            warnings,
         )
         assert warnings == [
             "Track feature 1, point 2: track timestamps must strictly increase within a feature; path broken."
@@ -221,11 +242,26 @@ else:
         assert path != root and path.is_relative_to(root)
         assert Path(os.path.realpath(path)).is_relative_to(root)
 
-    @pytest.mark.parametrize("value", [
-        "..", "../secret.csv", "../bundle-evil/secret.csv", "sub/../../secret.csv", "out_file",
-        "out_dir/secret.csv", "out_dir/bundle/../secret.csv", "/etc/passwd", "//server/share/x",
-        ".", "sub/..", "", "data\x00.csv", None, 1,
-    ])
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "..",
+            "../secret.csv",
+            "../bundle-evil/secret.csv",
+            "sub/../../secret.csv",
+            "out_file",
+            "out_dir/secret.csv",
+            "out_dir/bundle/../secret.csv",
+            "/etc/passwd",
+            "//server/share/x",
+            ".",
+            "sub/..",
+            "",
+            "data\x00.csv",
+            None,
+            1,
+        ],
+    )
     def test_bundle_file_rejects_known_escapes(tmp_path, value):
         with pytest.raises(ValueError):
             review.bundle_file(make_tree(tmp_path), value)

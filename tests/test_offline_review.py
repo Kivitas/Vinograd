@@ -60,7 +60,8 @@ def csp_directives(html):
     policy = head[1]["content"]
     return head, {
         directive.split()[0]: directive.split()[1:]
-        for directive in (part.strip() for part in policy.split(";")) if directive
+        for directive in (part.strip() for part in policy.split(";"))
+        if directive
     }
 
 
@@ -76,7 +77,11 @@ def node_playwright():
         env["NODE_PATH"] = os.pathsep.join(filter(None, [env.get("NODE_PATH"), root]))
     probe = subprocess.run(
         [node, "-e", "require('playwright').chromium.launch().then(b => b.close())"],
-        capture_output=True, text=True, timeout=60, env=env, check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=env,
+        check=False,
     )
     return (node, env) if probe.returncode == 0 else None
 
@@ -156,28 +161,39 @@ class OfflineReviewTest(unittest.TestCase):
             "title": "Synthetic example",
         }
         self.write_manifest()
-        self.write_json("events.json", [
-            {"timestamp_us": 4_000_000, "label": "Later"},
-            {"timestamp_us": 2_000_000, "label": "First"},
-            {"timestamp_us": 2_000_000, "label": "Second"},
-        ])
-        self.write_json("status.json", [
-            {"timestamp_us": 1_000_000, "source": "Mock A", "status": "Available"},
-            {"timestamp_us": 4_500_000, "source": "Mock A", "status": "Unavailable"},
-            {"timestamp_us": 4_500_000, "source": "Mock A", "status": "Unavailable"},
-            {"timestamp_us": "bad", "source": "Mock A", "status": "Invalid"},
-        ])
-        self.write_json("track.geojson", {
-            "type": "FeatureCollection",
-            "features": [{
-                "type": "Feature",
-                "properties": {"timestamps_us": [1_000_000, 2_000_000, 4_000_000, 5_000_000]},
-                "geometry": {
-                    "type": "LineString",
-                    "coordinates": [[179, 2, 0], [179.5, 2, 1], [-179.5, 2, 1], [-179, 2, 0]],
-                },
-            }],
-        })
+        self.write_json(
+            "events.json",
+            [
+                {"timestamp_us": 4_000_000, "label": "Later"},
+                {"timestamp_us": 2_000_000, "label": "First"},
+                {"timestamp_us": 2_000_000, "label": "Second"},
+            ],
+        )
+        self.write_json(
+            "status.json",
+            [
+                {"timestamp_us": 1_000_000, "source": "Mock A", "status": "Available"},
+                {"timestamp_us": 4_500_000, "source": "Mock A", "status": "Unavailable"},
+                {"timestamp_us": 4_500_000, "source": "Mock A", "status": "Unavailable"},
+                {"timestamp_us": "bad", "source": "Mock A", "status": "Invalid"},
+            ],
+        )
+        self.write_json(
+            "track.geojson",
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {"timestamps_us": [1_000_000, 2_000_000, 4_000_000, 5_000_000]},
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [[179, 2, 0], [179.5, 2, 1], [-179.5, 2, 1], [-179, 2, 0]],
+                        },
+                    }
+                ],
+            },
+        )
 
     def write_json(self, filename, data):
         (self.recording / filename).write_text(json.dumps(data), encoding="utf-8")
@@ -194,7 +210,7 @@ class OfflineReviewTest(unittest.TestCase):
 
     def test_streamed_digest_matches_canonical_json(self):
         recording = review.load_bundle(self.recording)
-        values = {"z": [], "a": {}, "text": ["\u00e9", "\"", None, True, -0.0, 1e300], "nested": [[[1, 2, 3]], []]}
+        values = {"z": [], "a": {}, "text": ["\u00e9", '"', None, True, -0.0, 1e300], "nested": [[[1, 2, 3]], []]}
         for batch in (1, 2, 3, review.DIGEST_BATCH):
             for data in (recording, values):
                 with self.subTest(batch=batch, keys=sorted(data)), patch.object(review, "DIGEST_BATCH", batch):
@@ -205,10 +221,13 @@ class OfflineReviewTest(unittest.TestCase):
             review.content_sha256({"samples": [float("nan")]})
 
     def test_summary_extremes_report_the_first_occurrence(self):
-        data = {"times": [0.0, 1.0, 2.0, 3.0, 4.0], "channels": [
-            {"key": "mach", "label": "Mach", "unit": "1", "samples": [None, 2.0, 1.0, 1.0, 2.0]},
-            {"key": "roll_deg", "label": "Roll", "unit": "deg", "samples": [None] * 5},
-        ]}
+        data = {
+            "times": [0.0, 1.0, 2.0, 3.0, 4.0],
+            "channels": [
+                {"key": "mach", "label": "Mach", "unit": "1", "samples": [None, 2.0, 1.0, 1.0, 2.0]},
+                {"key": "roll_deg", "label": "Roll", "unit": "deg", "samples": [None] * 5},
+            ],
+        }
         _, _, count, (mach, roll) = review.summarize(data, 2.0, None, "m/s")
         self.assertEqual(count, 3)
         self.assertEqual((mach["min"], mach["min_time_s"]), (1.0, 2.0))
@@ -259,8 +278,18 @@ class OfflineReviewTest(unittest.TestCase):
 
     def test_export_selection_is_reproducible_and_failed_retry_keeps_previous(self):
         out = self.root / "report"
-        args = ("export", str(self.recording), "--output", str(out), "--start", "0",
-                "--end", "3", "--speed-unit", "km/h")
+        args = (
+            "export",
+            str(self.recording),
+            "--output",
+            str(out),
+            "--start",
+            "0",
+            "--end",
+            "3",
+            "--speed-unit",
+            "km/h",
+        )
         self.assertEqual(self.cli(*args)[0], 0)
         first = {file.name: file.read_bytes() for file in out.iterdir()}
         self.assertEqual(set(first), {"report.json", "report.csv", "report.md", "report.pdf"})
@@ -308,9 +337,12 @@ class OfflineReviewTest(unittest.TestCase):
         self.assertEqual([event["label"] for event in report["events"]], ["First", "Second", "Later"])
 
         for broken in (
-            report | {"records": True}, report | {"records": -1}, report | {"extra": 1},
+            report | {"records": True},
+            report | {"records": -1},
+            report | {"extra": 1},
             report | {"content_sha256": report["content_sha256"] + "\n"},
-            report | {"events": [{}]}, report | {"airspeed": 0},
+            report | {"events": [{}]},
+            report | {"airspeed": 0},
             {key: value for key, value in report.items() if key != "title"},
         ):
             with self.assertRaises(ValueError):
@@ -330,9 +362,12 @@ class OfflineReviewTest(unittest.TestCase):
 
         shutil.rmtree(self.recording)
         forbidden = AssertionError("a renderer read the recording")
-        with patch.object(review, "load_bundle", side_effect=forbidden), \
-                patch.object(review, "read_json", side_effect=forbidden), \
-                patch.object(Path, "open", side_effect=forbidden), patch("builtins.open", side_effect=forbidden):
+        with (
+            patch.object(review, "load_bundle", side_effect=forbidden),
+            patch.object(review, "read_json", side_effect=forbidden),
+            patch.object(Path, "open", side_effect=forbidden),
+            patch("builtins.open", side_effect=forbidden),
+        ):
             table = review.render_csv(report)
             markdown = review.render_markdown(report)
         self.assertEqual(table.encode("utf-8"), expected["report.csv"])
@@ -358,9 +393,18 @@ class OfflineReviewTest(unittest.TestCase):
             environment.pop("SOURCE_DATE_EPOCH", None)
             out = self.root / f"process-{seed}"
             subprocess.run(
-                [sys.executable, str(ROOT / "tools" / "vinograd_offline.py"), "export",
-                 str(ROOT / "examples" / "offline"), "--output", str(out)],
-                env=environment, capture_output=True, timeout=30, check=True,
+                [
+                    sys.executable,
+                    str(ROOT / "tools" / "vinograd_offline.py"),
+                    "export",
+                    str(ROOT / "examples" / "offline"),
+                    "--output",
+                    str(out),
+                ],
+                env=environment,
+                capture_output=True,
+                timeout=30,
+                check=True,
             )
             results.append(self.hashes(out))
         self.assertEqual(results[0], results[1])
@@ -473,8 +517,9 @@ class OfflineReviewTest(unittest.TestCase):
     def test_retention_error_is_a_warning_after_a_successful_export(self):
         self.export("report")
         with patch.object(Path, "rmdir", side_effect=OSError("busy")):
-            code, stdout, _ = self.cli("export", str(self.recording), "--output", str(self.root / "report"),
-                                       "--keep", "1")
+            code, stdout, _ = self.cli(
+                "export", str(self.recording), "--output", str(self.root / "report"), "--keep", "1"
+            )
         self.assertEqual(code, 0)
         self.assertTrue(any("was not removed" in warning for warning in json.loads(stdout)["warnings"]))
 
@@ -501,9 +546,12 @@ class OfflineReviewTest(unittest.TestCase):
         self.manifest["provenance"] = MALICIOUS_LABEL
         self.write_manifest()
         self.write_json("events.json", [{"timestamp_us": 2_000_000, "label": MALICIOUS_LABEL}])
-        self.write_json("status.json", [
-            {"timestamp_us": 1_000_000, "source": MALICIOUS_TITLE, "status": "Available", "note": MALICIOUS_NOTE},
-        ])
+        self.write_json(
+            "status.json",
+            [
+                {"timestamp_us": 1_000_000, "source": MALICIOUS_TITLE, "status": "Available", "note": MALICIOUS_NOTE},
+            ],
+        )
 
     def test_csp_meta_is_first_in_head_and_hashes_match_inline_code(self):
         html = review.render_view(review.load_bundle(self.recording))
@@ -562,8 +610,10 @@ class OfflineReviewTest(unittest.TestCase):
         self.assertEqual(embedded["events"][0]["label"], MALICIOUS_LABEL)
         self.assertEqual(embedded["status"][0]["note"], MALICIOUS_NOTE)
         # The executable script is the template's own, so its hash does not depend on the data.
-        self.assertEqual(csp_directives(html)[1]["script-src"],
-                         csp_directives(review.render_view(review.load_bundle(self.telemetry)))[1]["script-src"])
+        self.assertEqual(
+            csp_directives(html)[1]["script-src"],
+            csp_directives(review.render_view(review.load_bundle(self.telemetry)))[1]["script-src"],
+        )
 
     def test_demo_page_fits_size_budget(self):
         html = review.render_view(review.load_bundle(ROOT / "examples" / "offline"))
@@ -674,7 +724,11 @@ class OfflineReviewTest(unittest.TestCase):
 
         result = subprocess.run(
             [node, "-e", BROWSER_CHECK, str(page.resolve()), probe],
-            capture_output=True, text=True, timeout=120, env=env, check=False,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=env,
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         outcome = json.loads(result.stdout.strip().splitlines()[-1])
@@ -686,8 +740,10 @@ class OfflineReviewTest(unittest.TestCase):
         self.assertEqual((outcome["alerts"], outcome["scripts"]), (0, 2))
         self.assertTrue(outcome["fetchResult"].startswith("blocked"), outcome["fetchResult"])
         self.assertEqual(requests, [], "connect-src 'none' must stop the request before it leaves the page")
-        self.assertTrue(any(entry.startswith("connect-src") for entry in outcome["violationsAfterFetch"]),
-                        outcome["violationsAfterFetch"])
+        self.assertTrue(
+            any(entry.startswith("connect-src") for entry in outcome["violationsAfterFetch"]),
+            outcome["violationsAfterFetch"],
+        )
 
     def test_archive_import_deduplicates_and_bad_retry_leaves_recording_committed(self):
         database = self.root / "archive.sqlite"
@@ -710,6 +766,27 @@ class OfflineReviewTest(unittest.TestCase):
         self.assertTrue(data["status"])
         self.assertTrue(data["track"])
         self.assertTrue(any(data["gaps"]))
+
+    def test_offline_package_runs_the_demo(self):
+        make = shutil.which("make") or "make"
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp) / "package"
+            stage = subprocess.run(
+                [make, "offline-package", f"DEST={package}"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(stage.returncode, 0, stage.stderr)
+            demo = subprocess.run(
+                [make, "-C", str(package), "offline-demo"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(demo.returncode, 0, demo.stderr + demo.stdout)
+            out = package / "build" / "offline-demo"
+            self.assertTrue((out / "review.html").is_file())
+            self.assertTrue((out / "report" / "report.json").is_file())
 
     def test_demo_does_not_open_devices_launch_subprocesses_or_use_sockets(self):
         output = self.root / "isolated"
@@ -736,7 +813,11 @@ for command, name in (("view", "review.html"), ("export", "report")):
 """
         result = subprocess.run(
             [sys.executable, "-c", script, str(ROOT / "examples" / "offline"), str(output)],
-            cwd=ROOT, capture_output=True, text=True, timeout=10, check=False,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((output / "review.html").is_file())

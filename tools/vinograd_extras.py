@@ -197,10 +197,12 @@ def parquet_columns(data: dict[str, Any]) -> dict[str, list[Any]]:
     sequences = data.get("sequences") or []
     columns: dict[str, list[Any]] = {
         "elapsed_s": times,
-        "timestamp_us": ([int(value) if value is not None else None for value in stamps]
-                         + [None] * (rows - len(stamps))),
-        "sequence": ([int(value) if value is not None else None for value in sequences]
-                     + [None] * (rows - len(sequences))),
+        "timestamp_us": (
+            [int(value) if value is not None else None for value in stamps] + [None] * (rows - len(stamps))
+        ),
+        "sequence": (
+            [int(value) if value is not None else None for value in sequences] + [None] * (rows - len(sequences))
+        ),
     }
     for channel in data["channels"]:
         columns[str(channel["key"])] = list(channel["samples"])
@@ -212,9 +214,7 @@ def write_parquet(data: dict[str, Any], output: Path, app_version: str = "unknow
         pa = importlib.import_module("pyarrow")
         pq = importlib.import_module("pyarrow.parquet")
     except ImportError as error:
-        raise ExtraUnavailable(
-            "Parquet export needs the optional pyarrow package (pip install pyarrow)"
-        ) from error
+        raise ExtraUnavailable("Parquet export needs the optional pyarrow package (pip install pyarrow)") from error
     arrays: dict[str, Any] = {}
     for name, values in parquet_columns(data).items():
         if name in ("timestamp_us", "sequence"):
@@ -223,11 +223,13 @@ def write_parquet(data: dict[str, Any], output: Path, app_version: str = "unknow
             arrays[name] = pa.array(values, type=pa.float64())
     table: Any = pa.table(arrays)
     metadata = dict(table.schema.metadata or {})
-    metadata.update({
-        b"vinograd.version": app_version.encode("utf-8"),
-        b"vinograd.telemetry_schema": str(data.get("telemetry_schema") or "4.0").encode("utf-8"),
-        b"vinograd.title": str(data["title"]).encode("utf-8"),
-    })
+    metadata.update(
+        {
+            b"vinograd.version": app_version.encode("utf-8"),
+            b"vinograd.telemetry_schema": str(data.get("telemetry_schema") or "4.0").encode("utf-8"),
+            b"vinograd.title": str(data["title"]).encode("utf-8"),
+        }
+    )
     table = table.replace_schema_metadata(metadata)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as stage:

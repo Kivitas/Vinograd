@@ -1,6 +1,7 @@
 # Root build orchestration.
 #   make            generate schema bindings, build every language
 #   make offline-demo  build the standalone review page and sample reports
+#   make offline-package  stage the self-contained offline review package at DEST=<dir>
 #   make offline-test  run the standalone Python review tests
 #   make offline-bench measure offline import, page generation, and export
 #   make bench-ab   paired offline benchmark against BASE=<ref> (SIZES, ROUNDS)
@@ -42,7 +43,11 @@ ENGINE_SRC:= simulation/cpp-engine/src/main.cpp simulation/cpp-engine/src/scenar
              simulation/cpp-engine/src/recorder.cpp simulation/cpp-engine/src/selftest.cpp \
              simulation/cpp-engine/src/guidance.cpp
 
-.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check hardware-build hardware-test offline-demo offline-test offline-bench bench-ab bench-ceiling viewer-build viewer-test linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint bundle-schemas help doctor java-test
+# The offline review package is staged by one target so Docker, offline.yml
+# and release.yml cannot drift from each other.
+OFFLINE_PACKAGE_FILES := tools/vinograd_offline.py tools/vinograd_extras.py tools/report.py tools/downsample.py
+
+.PHONY: panel all codegen test acceptance bench sbom schema-check clean audit-deps hardware-check hardware-build hardware-test offline-demo offline-package offline-test offline-bench bench-ab bench-ceiling viewer-build viewer-test linkcheck lint py-test facts facts-check vectors sanitize rust-lint go-lint bundle-schemas help doctor java-test
 all: codegen $(BIN)/sim-engine $(BIN)/test_sensors $(BIN)/panel-sim $(BIN)/test_backend $(BIN)/rust-guard \
      $(BIN)/telemetry-monitor $(BIN)/java-selftest $(BIN)/go-orchestrator \
      $(BIN)/go-link $(BIN)/ts-validate.js $(BIN)/ts-gate.js $(BIN)/ts-validate-actuator.js
@@ -166,6 +171,7 @@ bench: all
 
 lint:
 	python3 -m ruff check .
+	python3 -m ruff format --check .
 	python3 -m mypy
 
 # ResourceWarning raised during garbage collection surfaces as an "unraisable"
@@ -177,6 +183,19 @@ py-test:
 offline-demo:
 	python3 tools/vinograd_offline.py view examples/offline --output build/offline-demo/review.html
 	python3 tools/vinograd_offline.py export examples/offline --output build/offline-demo/report
+
+# Stage the offline review package: the same file set is used by Docker, the
+# offline workflow and the release workflow. DEST is required.
+offline-package:
+	@test -n "$(DEST)" || { echo "offline-package: pass DEST=<directory>"; exit 2; }
+	rm -rf "$(DEST)"
+	mkdir -p "$(DEST)/tools" "$(DEST)/examples" "$(DEST)/schemas"
+	cp Makefile LICENSE "$(DEST)/"
+	cp $(OFFLINE_PACKAGE_FILES) "$(DEST)/tools/"
+	cp -R tools/offline_review "$(DEST)/tools/"
+	rm -rf "$(DEST)/tools/offline_review/node_modules"
+	cp -R examples/offline "$(DEST)/examples/"
+	cp schemas/telemetry.fields.json "$(DEST)/schemas/"
 
 offline-test:
 	python3 -m unittest discover -s tests -p 'test_offline*.py' -v

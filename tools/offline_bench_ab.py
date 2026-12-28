@@ -95,11 +95,16 @@ def write_bundle(root: Path, rows: int, seed: int = DEFAULT_SEED) -> Path:
         },
         "events.json": [{"timestamp_us": stamp, "label": f"Marker {number}"} for number, stamp in enumerate(stamps)],
         "status.json": [{"timestamp_us": stamps[0], "source": "bench", "status": "NOMINAL", "note": "synthetic"}],
-        "track.geojson": {"type": "FeatureCollection", "features": [{
-            "type": "Feature",
-            "properties": {"timestamps_us": [stamp for _, _, stamp in track]},
-            "geometry": {"type": "LineString", "coordinates": [[lon, lat] for lon, lat, _ in track]},
-        }]},
+        "track.geojson": {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {"timestamps_us": [stamp for _, _, stamp in track]},
+                    "geometry": {"type": "LineString", "coordinates": [[lon, lat] for lon, lat, _ in track]},
+                }
+            ],
+        },
     }
     for name, document in documents.items():
         (root / name).write_bytes((json.dumps(document) + "\n").encode("utf-8"))
@@ -111,7 +116,10 @@ def git(*arguments: str) -> str:
     if not executable:
         raise BenchError("git is required for a baseline comparison")
     process = subprocess.run(  # noqa: S603 (argv list, no shell)
-        [executable, "-C", str(ROOT), *arguments], capture_output=True, text=True, check=False,
+        [executable, "-C", str(ROOT), *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if process.returncode:
         raise BenchError(f"git {' '.join(arguments)} failed: {process.stderr.strip()}")
@@ -152,7 +160,11 @@ def measure(stage: str, tree: Path, bundle: Path, scratch: Path, cache: Path) ->
     with tempfile.TemporaryDirectory(dir=scratch) as workdir:
         process = subprocess.run(  # noqa: S603 (argv list, no shell)
             [sys.executable, str(WORKER), stage, str(tree), str(bundle), workdir],
-            capture_output=True, text=True, check=False, env=environment, timeout=900,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=environment,
+            timeout=900,
         )
     if process.returncode:
         raise BenchError(f"{stage} failed for {tree}: {process.stderr.strip()[-2000:]}")
@@ -161,7 +173,10 @@ def measure(stage: str, tree: Path, bundle: Path, scratch: Path, cache: Path) ->
 
 
 def run_pairs(
-    trees: dict[str, Path], bundle: Path, rounds: int, scratch: Path,
+    trees: dict[str, Path],
+    bundle: Path,
+    rounds: int,
+    scratch: Path,
 ) -> dict[str, list[dict[str, float | None]]]:
     """Interleave the sides, alternating the order so drift does not favor either one."""
     samples: dict[str, list[dict[str, float | None]]] = {side: [] for side in trees}
@@ -183,11 +198,15 @@ def compare(samples: dict[str, list[dict[str, float | None]]], seed: int) -> dic
         before = [sample[key] for sample in samples["baseline"] if sample[key] is not None]
         after = [sample[key] for sample in samples["candidate"] if sample[key] is not None]
         complete = len(before) == len(samples["baseline"]) and len(after) == len(samples["candidate"])
-        metrics[key] = (summarize_pairs(
-            [value for value in before if value is not None],
-            [value for value in after if value is not None],
-            seed=seed,
-        ) if complete else None)
+        metrics[key] = (
+            summarize_pairs(
+                [value for value in before if value is not None],
+                [value for value in after if value is not None],
+                seed=seed,
+            )
+            if complete
+            else None
+        )
     return metrics
 
 
@@ -228,16 +247,18 @@ def shown(key: str, value: float, signed: bool = False) -> str:
 def render_summary(result: dict[str, Any]) -> str:
     lines = ["# Offline review benchmark", ""]
     if result["cases"]:
-        lines.extend([
-            f"Baseline `{result['baseline']['commit'][:12]}`, candidate `{result['candidate']['commit'][:12]}`"
-            f"{' with uncommitted changes' if result['candidate']['dirty'] else ''}, "
-            f"{result['rounds']} paired rounds, seed {result['seed']}.",
-            "",
-            "Difference is candidate minus baseline (positive is slower or larger). Timing is not gated.",
-            "",
-            "| Rows | Metric | Baseline median | Candidate median | Median difference | 95% CI | Change |",
-            "|---|---|---|---|---|---|---|",
-        ])
+        lines.extend(
+            [
+                f"Baseline `{result['baseline']['commit'][:12]}`, candidate `{result['candidate']['commit'][:12]}`"
+                f"{' with uncommitted changes' if result['candidate']['dirty'] else ''}, "
+                f"{result['rounds']} paired rounds, seed {result['seed']}.",
+                "",
+                "Difference is candidate minus baseline (positive is slower or larger). Timing is not gated.",
+                "",
+                "| Rows | Metric | Baseline median | Candidate median | Median difference | 95% CI | Change |",
+                "|---|---|---|---|---|---|---|",
+            ]
+        )
     for case in result["cases"]:
         for key, label in METRICS:
             row = case["metrics"][key]
@@ -273,9 +294,13 @@ def positive(value: str) -> int:
 def benchmark(args: argparse.Namespace, scratch: Path) -> dict[str, Any]:
     budget_rows, limit = read_budget()
     result: dict[str, Any] = {
-        "machine": machine(), "seed": args.seed, "cases": [], "ceiling": None,
+        "machine": machine(),
+        "seed": args.seed,
+        "cases": [],
+        "ceiling": None,
         "candidate": {"commit": resolve_commit("HEAD"), "dirty": bool(git("status", "--porcelain"))}
-        if not args.ceiling_only else None,
+        if not args.ceiling_only
+        else None,
     }
     if args.ceiling_only:
         bundle = write_bundle(scratch / "bundle", budget_rows, args.seed)

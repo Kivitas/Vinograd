@@ -42,8 +42,11 @@ class ReviewError(ValueError):
 
 def bin_count(css_width: float, device_pixel_ratio: float = 1.0) -> int:
     """Number of bins for a chart: ceil(CSS width x devicePixelRatio), at least 1."""
-    if not (math.isfinite(css_width) and math.isfinite(device_pixel_ratio)) or css_width <= 0 \
-            or device_pixel_ratio <= 0:
+    if (
+        not (math.isfinite(css_width) and math.isfinite(device_pixel_ratio))
+        or css_width <= 0
+        or device_pixel_ratio <= 0
+    ):
         raise ReviewError("chart width and devicePixelRatio must be positive")
     return max(1, math.ceil(css_width * device_pixel_ratio))
 
@@ -74,8 +77,11 @@ def check_times(t: Sequence[float]) -> None:
     except TypeError:
         finite = False
     if not finite or any(isinstance(stamp, bool) for stamp in t):
-        position = next(index for index, stamp in enumerate(t)
-                        if isinstance(stamp, bool) or not isinstance(stamp, int | float) or not math.isfinite(stamp))
+        position = next(
+            index
+            for index, stamp in enumerate(t)
+            if isinstance(stamp, bool) or not isinstance(stamp, int | float) or not math.isfinite(stamp)
+        )
         raise ReviewError(f"time at position {position} is not a finite number")
     if not all(a < b for a, b in pairwise(t)):
         position = next(index for index, (a, b) in enumerate(pairwise(t), 1) if not a < b)
@@ -83,7 +89,11 @@ def check_times(t: Sequence[float]) -> None:
 
 
 def segments(
-    t: Sequence[float], v: Sequence[float | None], breaks: Sequence[int] = (), *, checked: bool = False,
+    t: Sequence[float],
+    v: Sequence[float | None],
+    breaks: Sequence[int] = (),
+    *,
+    checked: bool = False,
 ) -> list[tuple[int, int]]:
     """Validate the series and return its gap-free runs as half-open ``(start, stop)`` ranges.
 
@@ -151,7 +161,7 @@ def _lttb(xs: list[float], ys: list[float], n_out: int) -> list[int]:
     if n_out >= m:
         return list(range(m))
     if n_out < 3:
-        return [0, m - 1][:max(n_out, 1)]
+        return [0, m - 1][: max(n_out, 1)]
     selected = [0]
     width = (m - 2) / (n_out - 2)
     previous = 0
@@ -177,7 +187,12 @@ def _lttb(xs: list[float], ys: list[float], n_out: int) -> list[int]:
 
 
 def _minmax_lttb_segment(
-    t: Sequence[float], v: Sequence[float | None], start: int, stop: int, n_out: int, ratio: int,
+    t: Sequence[float],
+    v: Sequence[float | None],
+    start: int,
+    stop: int,
+    n_out: int,
+    ratio: int,
 ) -> list[int]:
     # segments() has already excluded missing values from [start, stop).
     values: list[float] = list(v[start:stop])  # type: ignore[arg-type]
@@ -226,8 +241,13 @@ def _assemble(parts: list[list[int]]) -> Reduction:
 
 
 def m4(
-    t: Sequence[float], v: Sequence[float | None], columns: int, breaks: Sequence[int] = (), *,
-    runs: list[tuple[int, int]] | None = None, column_of: list[int] | None = None,
+    t: Sequence[float],
+    v: Sequence[float | None],
+    columns: int,
+    breaks: Sequence[int] = (),
+    *,
+    runs: list[tuple[int, int]] | None = None,
+    column_of: list[int] | None = None,
 ) -> Reduction:
     """First, min, max and last sample per column, with columns spread over t[0]..t[-1].
 
@@ -244,8 +264,13 @@ def m4(
 
 
 def minmax_lttb(
-    t: Sequence[float], v: Sequence[float | None], n_out: int, breaks: Sequence[int] = (),
-    ratio: int = MINMAX_RATIO, *, runs: list[tuple[int, int]] | None = None,
+    t: Sequence[float],
+    v: Sequence[float | None],
+    n_out: int,
+    breaks: Sequence[int] = (),
+    ratio: int = MINMAX_RATIO,
+    *,
+    runs: list[tuple[int, int]] | None = None,
 ) -> Reduction:
     """MinMaxLTTB with about ``n_out`` points over the whole series.
 
@@ -267,8 +292,14 @@ def minmax_lttb(
 
 
 def reduce(
-    t: Sequence[float], v: Sequence[float | None], bins: int, method: str, multiplier: int = 1,
-    breaks: Sequence[int] = (), *, runs: list[tuple[int, int]] | None = None,
+    t: Sequence[float],
+    v: Sequence[float | None],
+    bins: int,
+    method: str,
+    multiplier: int = 1,
+    breaks: Sequence[int] = (),
+    *,
+    runs: list[tuple[int, int]] | None = None,
     column_of: list[int] | None = None,
 ) -> Reduction:
     """Reduce for ``bins`` pixel columns.

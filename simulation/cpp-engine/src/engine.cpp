@@ -187,16 +187,13 @@ Simulation::Simulation(const Scenario &s, bool arm_switch)
     health_.recharge_watts = s.recharge_watts;
 
     /* The guidance experiment is opt-in per scenario. Constructing it is
-     * not arming: arming follows the interlock policy flags. */
+     * not arming: the full interlock policy is the only profile, so arming
+     * still needs the simulated ARM switch and nominal health. */
     hal_actuator_init(&actuator_state_);
     if (s.guidance_enabled) {
         GuidanceConfig gc;
         gc.enabled = true;
-        gc.interlocks.arm_switch_required = s.interlock_arm_switch;
-        gc.interlocks.require_nominal_health = s.interlock_health;
-        gc.interlocks.abort_on_unsafe_health = s.interlock_abort_on_unsafe;
-        gc.interlocks.geofence_enabled = s.interlock_geofence;
-        gc.interlocks.over_g_enabled = s.interlock_over_g;
+        gc.interlocks = InterlockPolicy::full();
         gc.dry_mass_kg = s.dry_mass_kg;
         gc.prop_mass_kg = s.prop_mass_kg;
         gc.thrust_n = s.thrust_n;

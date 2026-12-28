@@ -13,6 +13,7 @@ The whole planet file is deliberately not offered: the device downloads
 only the map the operator picked. Nothing here buffers a whole file in
 memory.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -71,11 +72,11 @@ def _resolve(key: str) -> str:
     """URL for a built-in key or any extract id from the Geofabrik catalogue.
     Only single extracts are ever resolved; the whole-planet file is not."""
     if key == "planet" or not _KEY_RE.match(key) or ".." in key:
-        raise SystemExit(f"unknown region {key!r}: pick one extract "
-                         "(continent/country/region), not the planet")
+        raise SystemExit(f"unknown region {key!r}: pick one extract (continent/country/region), not the planet")
     if key in REGIONS:
         return f"{BASE}/{REGIONS[key][0]}"
     import osm_catalog  # local import: catalog imports this module
+
     nodes, _src = osm_catalog.load()
     if key not in nodes:
         raise SystemExit(f"unknown region {key!r}; run --list or use the menu")
@@ -92,13 +93,17 @@ def region_url(key: str) -> str:
 
 
 def list_regions() -> int:
-    print(json.dumps({
-        "regions": [
-            {"key": k, "name": v[1], "url": region_url(k), "size": v[2]}
-            for k, v in sorted(REGIONS.items())
-        ],
-        "cache_dir": maps_dir(),
-    }, indent=2))
+    print(
+        json.dumps(
+            {
+                "regions": [
+                    {"key": k, "name": v[1], "url": region_url(k), "size": v[2]} for k, v in sorted(REGIONS.items())
+                ],
+                "cache_dir": maps_dir(),
+            },
+            indent=2,
+        )
+    )
     return 0
 
 
@@ -130,8 +135,7 @@ def download(key: str, force: bool = False, quiet: bool = False, progress=None) 
     path = target_path(key)
     if os.path.exists(path) and not force:
         if not quiet:
-            print(json.dumps({"region": key, "path": path, "cached": True,
-                              "bytes": os.path.getsize(path)}))
+            print(json.dumps({"region": key, "path": path, "cached": True, "bytes": os.path.getsize(path)}))
         return 0
     os.makedirs(os.path.dirname(path), exist_ok=True)
     url = region_url(key)
@@ -154,7 +158,7 @@ def download(key: str, force: bool = False, quiet: bool = False, progress=None) 
                 resp_cm = urllib.request.urlopen(req, timeout=120)  # noqa: S310 (URL from region_url)
             except urllib.error.HTTPError as exc:
                 if exc.code == 416 and have > 0:
-                    complete = True   # the .part already holds the whole file
+                    complete = True  # the .part already holds the whole file
                     resp_cm = None
                 else:
                     raise
@@ -199,16 +203,28 @@ def download(key: str, force: bool = False, quiet: bool = False, progress=None) 
                 os.remove(tmp)
                 if resumed_run and attempt == 0:
                     continue  # stale partial: restart from zero once
-                print(json.dumps({"error": "md5_mismatch", "region": key,
-                                  "expected": expected_md5,
-                                  "got": hasher.hexdigest()}), file=sys.stderr)
+                print(
+                    json.dumps(
+                        {"error": "md5_mismatch", "region": key, "expected": expected_md5, "got": hasher.hexdigest()}
+                    ),
+                    file=sys.stderr,
+                )
                 return 2
         except Exception as exc:  # network errors are reported, not swallowed
             # Keep `.part` so the next run resumes instead of restarting.
-            print(json.dumps({"error": "download_failed", "region": key,
-                              "url": url, "reason": str(exc),
-                              "partial_bytes": os.path.getsize(tmp) if os.path.exists(tmp) else 0,
-                              "hint": "re-run to resume"}), file=sys.stderr)
+            print(
+                json.dumps(
+                    {
+                        "error": "download_failed",
+                        "region": key,
+                        "url": url,
+                        "reason": str(exc),
+                        "partial_bytes": os.path.getsize(tmp) if os.path.exists(tmp) else 0,
+                        "hint": "re-run to resume",
+                    }
+                ),
+                file=sys.stderr,
+            )
             return 2
         break
     size = os.path.getsize(tmp)
@@ -216,13 +232,15 @@ def download(key: str, force: bool = False, quiet: bool = False, progress=None) 
         head = fh.read(4096)
     if size < 1024 or not any(h in head for h in PBF_MAGIC_HINTS):
         os.remove(tmp)
-        print(json.dumps({"error": "not_a_pbf", "region": key, "bytes": size}),
-              file=sys.stderr)
+        print(json.dumps({"error": "not_a_pbf", "region": key, "bytes": size}), file=sys.stderr)
         return 2
     os.replace(tmp, path)
     if not quiet:
-        print(json.dumps({"region": key, "path": path, "cached": False, "bytes": size,
-                          "md5_verified": expected_md5 is not None}))
+        print(
+            json.dumps(
+                {"region": key, "path": path, "cached": False, "bytes": size, "md5_verified": expected_md5 is not None}
+            )
+        )
     return 0
 
 

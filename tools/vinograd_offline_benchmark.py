@@ -72,17 +72,25 @@ def run_worker(stage: str, source: Path, output: Path) -> None:
     else:
         peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         peak_rss_bytes = peak_rss if sys.platform == "darwin" else peak_rss * 1024
-    print(json.dumps({
-        "elapsed_seconds": elapsed_seconds,
-        "peak_rss_bytes": peak_rss_bytes,
-        "tracemalloc_peak_bytes": traced_peak_bytes,
-    }))
+    print(
+        json.dumps(
+            {
+                "elapsed_seconds": elapsed_seconds,
+                "peak_rss_bytes": peak_rss_bytes,
+                "tracemalloc_peak_bytes": traced_peak_bytes,
+            }
+        )
+    )
 
 
 def measure_stage(stage: str, source: Path, output: Path, timeout_seconds: int = 1200) -> dict[str, Any]:
     command = [sys.executable, str(SCRIPT), "--worker", stage, str(source), str(output)]
     process = subprocess.run(  # noqa: S603 (argv list, no shell)
-        command, check=True, stdout=subprocess.PIPE, text=True, timeout=timeout_seconds,
+        command,
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+        timeout=timeout_seconds,
     )
     lines = [line for line in process.stdout.splitlines() if line.strip()]
     measured: dict[str, Any] = json.loads(lines[-1])
@@ -135,7 +143,10 @@ def parse_sizes(text: str) -> tuple[int, ...]:
 
 
 def regressions(
-    current: list[dict[str, Any]], baseline: dict[str, Any], threshold: float, gate_records: int = GATE_RECORDS,
+    current: list[dict[str, Any]],
+    baseline: dict[str, Any],
+    threshold: float,
+    gate_records: int = GATE_RECORDS,
 ) -> list[str]:
     """Elapsed-time regressions over threshold at the gate size only; other sizes are informational."""
     baseline_cases = {case.get("records"): case for case in baseline.get("cases", [])}
@@ -167,11 +178,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--browser", help="Chromium executable for optional first-plot timing")
-    parser.add_argument("--sizes", type=parse_sizes, default=DEFAULT_SIZES,
-                        help="comma-separated row counts (default: 1000,100000,10000000)")
+    parser.add_argument(
+        "--sizes",
+        type=parse_sizes,
+        default=DEFAULT_SIZES,
+        help="comma-separated row counts (default: 1000,100000,10000000)",
+    )
     parser.add_argument("--baseline", type=Path, help="earlier benchmark JSON to compare against")
-    parser.add_argument("--threshold", type=float, default=0.20,
-                        help="allowed elapsed-time regression at 100000 rows (default: 0.20)")
+    parser.add_argument(
+        "--threshold", type=float, default=0.20, help="allowed elapsed-time regression at 100000 rows (default: 0.20)"
+    )
     args = parser.parse_args()
     browser = shutil.which(args.browser) if args.browser else None
     if args.browser and not browser:
@@ -195,15 +211,17 @@ def main() -> None:
                 imported = measure_stage("import", source, case)
                 viewed = measure_stage("view", source, page)
                 exported = measure_stage("export", source, case / "report")
-                results.append({
-                    "records": count,
-                    "import": imported,
-                    "view": viewed,
-                    "export": exported,
-                    "html_bytes": page.stat().st_size if page.exists() else None,
-                    "fixture_bytes": source.stat().st_size,
-                    "first_plot_ms": measure_first_plot(browser, page) if browser else None,
-                })
+                results.append(
+                    {
+                        "records": count,
+                        "import": imported,
+                        "view": viewed,
+                        "export": exported,
+                        "html_bytes": page.stat().st_size if page.exists() else None,
+                        "fixture_bytes": source.stat().st_size,
+                        "first_plot_ms": measure_first_plot(browser, page) if browser else None,
+                    }
+                )
     except subprocess.CalledProcessError as error:
         parser.exit(1, f"Benchmark command failed with status {error.returncode}: {error.stderr or ''}\n")
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:

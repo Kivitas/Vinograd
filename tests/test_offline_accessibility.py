@@ -30,17 +30,31 @@ def write_recording(directory, rows):
     end = 1_000_000 + (rows - 1) * 10_000
     artifacts = {
         "manifest.json": {
-            "version": 1, "telemetry_schema": "4.0", "title": "Synthetic long recording",
-            "telemetry": "telemetry.csv", "events": "events.json", "status": "status.json", "track": "track.geojson",
+            "version": 1,
+            "telemetry_schema": "4.0",
+            "title": "Synthetic long recording",
+            "telemetry": "telemetry.csv",
+            "events": "events.json",
+            "status": "status.json",
+            "track": "track.geojson",
         },
-        "events.json": [{"timestamp_us": 1_000_000 + step * (end - 1_000_000) // 20, "label": f"Event {step}"}
-                        for step in range(20)],
+        "events.json": [
+            {"timestamp_us": 1_000_000 + step * (end - 1_000_000) // 20, "label": f"Event {step}"} for step in range(20)
+        ],
         "status.json": [{"timestamp_us": 1_000_000, "source": "Mock A", "status": "Available"}],
-        "track.geojson": {"type": "FeatureCollection", "features": [{
-            "type": "Feature",
-            "properties": {"timestamps_us": [1_000_000, end // 2, end]},
-            "geometry": {"type": "LineString", "coordinates": [[10, 50, 0], [10.01, 50.005, 5], [10.02, 50.001, 0]]},
-        }]},
+        "track.geojson": {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {"timestamps_us": [1_000_000, end // 2, end]},
+                    "geometry": {
+                        "type": "LineString",
+                        "coordinates": [[10, 50, 0], [10.01, 50.005, 5], [10.02, 50.001, 0]],
+                    },
+                }
+            ],
+        },
     }
     for name, content in artifacts.items():
         (directory / name).write_text(json.dumps(content), encoding="utf-8")
@@ -69,12 +83,19 @@ class AccessibilityTest(unittest.TestCase):
                 page.write_bytes(review.render_view(review.load_bundle(source)).encode("utf-8"))
                 pages.append(str(page.resolve()))
             compared = root / "compare.html"
-            review.write_view(review.load_bundle(ROOT / "examples" / "offline"), compared,
-                              compare=review.load_bundle(ROOT / "tests" / "fixtures" / "bundles" / "telemetry-only"))
+            review.write_view(
+                review.load_bundle(ROOT / "examples" / "offline"),
+                compared,
+                compare=review.load_bundle(ROOT / "tests" / "fixtures" / "bundles" / "telemetry-only"),
+            )
             pages.append(str(compared.resolve()))
             result = subprocess.run(
                 [node, str(WALKTHROUGH), str(VENDOR / "axe.min.js"), *pages],
-                capture_output=True, text=True, timeout=600, env=env, check=False,
+                capture_output=True,
+                text=True,
+                timeout=600,
+                env=env,
+                check=False,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         outcomes = [json.loads(line) for line in result.stdout.strip().splitlines()]

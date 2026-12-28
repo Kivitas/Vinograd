@@ -15,6 +15,7 @@ Flow (interactive):
 EXPERIMENT ONLY. Guidance/actuator output is simulated and interlocked.
 Do not use this to control a real rocket. See LICENSE and README.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,8 +30,8 @@ ROOT = os.path.normpath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "simulation", "python-scenarios"))
 
-import osm_fetch          # noqa: E402
-import osm_pbf            # noqa: E402
+import osm_fetch  # noqa: E402
+import osm_pbf  # noqa: E402
 
 BANNER = r"""
  __   __ _             _
@@ -64,18 +65,25 @@ def index_path() -> str:
 
 
 def map_list() -> int:
-    print(json.dumps({
-        "bundled": {"name": "world overview (simplified, offline)",
-                    "path": "scenarios/osm/world_overview.geojson"},
-        "downloadable": [{"key": k, "name": v[1], "size": v[2]}
-                         for k, v in sorted(osm_fetch.REGIONS.items())],
-        "index": index_path(),
-    }, indent=2))
+    print(
+        json.dumps(
+            {
+                "bundled": {
+                    "name": "world overview (simplified, offline)",
+                    "path": "scenarios/osm/world_overview.geojson",
+                },
+                "downloadable": [{"key": k, "name": v[1], "size": v[2]} for k, v in sorted(osm_fetch.REGIONS.items())],
+                "index": index_path(),
+            },
+            indent=2,
+        )
+    )
     return 0
 
 
-def map_load(source: str, quiet: bool = False, bbox: str | None = None,
-             max_features: int | None = None) -> tuple[bool, str]:
+def map_load(
+    source: str, quiet: bool = False, bbox: str | None = None, max_features: int | None = None
+) -> tuple[bool, str]:
     """Load a map source into the SQLite index. Returns (ok, message).
 
     `bbox` ("minlat,minlon,maxlat,maxlon") clips indexing to one region
@@ -103,8 +111,7 @@ def map_load(source: str, quiet: bool = False, bbox: str | None = None,
     new_db = index_path() + ".new"
     if os.path.exists(new_db):
         os.remove(new_db)
-    proc_cmd = [sys.executable, os.path.join(HERE, "osm_ingest.py"), path,
-                "--db", new_db]
+    proc_cmd = [sys.executable, os.path.join(HERE, "osm_ingest.py"), path, "--db", new_db]
     if bbox:
         proc_cmd += ["--bbox", bbox]
     if max_features:
@@ -121,19 +128,22 @@ def map_load(source: str, quiet: bool = False, bbox: str | None = None,
 
 def query_cell(lat: float, lon: float, limit: int = 8) -> list[dict]:
     import sqlite3
+
     if not os.path.exists(index_path()):
         return []
     with contextlib.closing(sqlite3.connect(index_path())) as conn:
         rows = conn.execute(
             "SELECT name, kind, centroid_lat, centroid_lon FROM osm_features "
             "WHERE cell_lat=? AND cell_lon=? ORDER BY name LIMIT ?",
-            (int(lat // 1), int(lon // 1), limit)).fetchall()
+            (int(lat // 1), int(lon // 1), limit),
+        ).fetchall()
     return [{"name": r[0], "kind": r[1], "lat": r[2], "lon": r[3]} for r in rows]
 
 
 def nearest_feature(lat: float, lon: float, limit: int = 8) -> list[dict]:
     """Cheap nearest search within the 3x3 degree cell neighbourhood."""
     import sqlite3
+
     if not os.path.exists(index_path()):
         return []
     cells = [(int(lat // 1) + dy, int(lon // 1) + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
@@ -141,8 +151,10 @@ def nearest_feature(lat: float, lon: float, limit: int = 8) -> list[dict]:
     with contextlib.closing(sqlite3.connect(index_path())) as conn:
         for cy, cx in cells:
             for name, kind, flat, flon in conn.execute(
-                    "SELECT name, kind, centroid_lat, centroid_lon FROM osm_features "
-                    "WHERE cell_lat=? AND cell_lon=? LIMIT 2000", (cy, cx)):
+                "SELECT name, kind, centroid_lat, centroid_lon FROM osm_features "
+                "WHERE cell_lat=? AND cell_lon=? LIMIT 2000",
+                (cy, cx),
+            ):
                 d2 = (flat - lat) ** 2 + (flon - lon) ** 2
                 best.append((d2, {"name": name, "kind": kind, "lat": flat, "lon": flon}))
     best.sort(key=lambda p: p[0])
@@ -151,11 +163,22 @@ def nearest_feature(lat: float, lon: float, limit: int = 8) -> list[dict]:
 
 # ------------------------------------------------------------------ mission
 def build_scenario(args, anchor: tuple[float, float], path: str) -> None:
-    cmd = [sys.executable, os.path.join(ROOT, "simulation", "python-scenarios",
-                                        "generate_scenario.py"),
-           "--output", path, "--lat", str(anchor[0]), "--lon", str(anchor[1]),
-           "--duration-s", str(args.duration), "--seed", str(args.seed),
-           "--name", args.name]
+    cmd = [
+        sys.executable,
+        os.path.join(ROOT, "simulation", "python-scenarios", "generate_scenario.py"),
+        "--output",
+        path,
+        "--lat",
+        str(anchor[0]),
+        "--lon",
+        str(anchor[1]),
+        "--duration-s",
+        str(args.duration),
+        "--seed",
+        str(args.seed),
+        "--name",
+        args.name,
+    ]
     if args.city:
         cmd = [c for c in cmd]
         cmd += ["--city", args.city]
@@ -178,6 +201,7 @@ def build_scenario(args, anchor: tuple[float, float], path: str) -> None:
 
 def _append_track_landmarks(track_geojson: str, anchor: tuple[float, float]) -> None:
     import sqlite3
+
     if not (os.path.exists(track_geojson) and os.path.exists(index_path())):
         return
     conn = sqlite3.connect(index_path())
@@ -210,20 +234,25 @@ def _append_track_landmarks(track_geojson: str, anchor: tuple[float, float]) -> 
     for name, kind, flat, flon, subtype, ele_m in rows:
         dist_m = osm_pbf.haversine_m(anchor[0], anchor[1], float(flat), float(flon))
         if dist_m <= 25000.0:
-            candidates.append((dist_m, {
-                "type": "Feature",
-                "properties": {
-                    "category": "osm_landmark",
-                    "name": str(name),
-                    "kind": str(kind or ""),
-                    "subtype": str(subtype or ""),
-                    "ele_m": ele_m,
-                },
-                "geometry": {
-                    "type": "Point",
-                    "coordinates": [float(flon), float(flat)],
-                },
-            }))
+            candidates.append(
+                (
+                    dist_m,
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "category": "osm_landmark",
+                            "name": str(name),
+                            "kind": str(kind or ""),
+                            "subtype": str(subtype or ""),
+                            "ele_m": ele_m,
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [float(flon), float(flat)],
+                        },
+                    },
+                )
+            )
     if not candidates:
         return
     candidates.sort(key=lambda item: item[0])
@@ -250,18 +279,26 @@ def mission_run(args) -> int:
     try:
         build_scenario(args, anchor, scenario)
     except subprocess.CalledProcessError as exc:
-        print(json.dumps({"error": "scenario_failed",
-                          "stderr": (exc.stderr or "")[:400]}), file=sys.stderr)
+        print(json.dumps({"error": "scenario_failed", "stderr": (exc.stderr or "")[:400]}), file=sys.stderr)
         return 2
 
     telemetry = os.path.join(out, "telemetry.csv")
     actuator = os.path.join(out, "actuator.csv")
     track_geojson = os.path.join(out, "track.geojson")
-    engine_cmd = [os.path.join(ROOT, "build", "bin", "sim-engine"), "run",
-                  "--scenario", scenario, "--output", telemetry,
-                  "--geojson", track_geojson,
-                  "--events", os.path.join(out, "events.json"),
-                  "--record", os.path.join(out, "telemetry.tsr")]
+    engine_cmd = [
+        os.path.join(ROOT, "build", "bin", "sim-engine"),
+        "run",
+        "--scenario",
+        scenario,
+        "--output",
+        telemetry,
+        "--geojson",
+        track_geojson,
+        "--events",
+        os.path.join(out, "events.json"),
+        "--record",
+        os.path.join(out, "telemetry.tsr"),
+    ]
     if args.guidance:
         engine_cmd += ["--actuator", actuator]
         backend = getattr(args, "backend", "null")
@@ -270,20 +307,19 @@ def mission_run(args) -> int:
             # acknowledgement at an interactive TTY, and the hardware build.
             # --realtime is a timing mode and is not a safety gate.
             if not getattr(args, "hardware", False):
-                print("error: hardware output requires --hardware and "
-                      "--ack \"I have read docs/safety.md\" (see docs/safety.md)",
-                      file=sys.stderr)
+                print(
+                    "error: hardware output requires --hardware and "
+                    '--ack "I have read docs/safety.md" (see docs/safety.md)',
+                    file=sys.stderr,
+                )
                 return 2
             if getattr(args, "ack", None) != "I have read docs/safety.md":
-                print("error: hardware output requires --ack \"I have read docs/safety.md\"",
-                      file=sys.stderr)
+                print('error: hardware output requires --ack "I have read docs/safety.md"', file=sys.stderr)
                 return 2
             if not sys.stdin.isatty():
-                print("error: hardware output requires an interactive TTY for the operator ack",
-                      file=sys.stderr)
+                print("error: hardware output requires an interactive TTY for the operator ack", file=sys.stderr)
                 return 2
-            engine_cmd += ["--backend", backend, "--hardware", "--ack",
-                           "I have read docs/safety.md"]
+            engine_cmd += ["--backend", backend, "--hardware", "--ack", "I have read docs/safety.md"]
             hw_cfg = getattr(args, "hardware_config", None)
             if hw_cfg:
                 engine_cmd += ["--hardware-config", hw_cfg]
@@ -304,14 +340,17 @@ def mission_run(args) -> int:
         return proc.returncode
     _append_track_landmarks(track_geojson, anchor)
 
-    guard = run([os.path.join(ROOT, "build", "bin", "rust-guard"),
-                 "validate", telemetry, "--strict"], capture_output=True)
+    guard = run(
+        [os.path.join(ROOT, "build", "bin", "rust-guard"), "validate", telemetry, "--strict"], capture_output=True
+    )
     print("telemetry:", guard.stdout.strip() or guard.stderr.strip())
     if guard.returncode != 0:
         return 3
     if args.guidance:
-        guard_a = run([os.path.join(ROOT, "build", "bin", "rust-guard"),
-                       "validate-actuator", actuator, "--strict"], capture_output=True)
+        guard_a = run(
+            [os.path.join(ROOT, "build", "bin", "rust-guard"), "validate-actuator", actuator, "--strict"],
+            capture_output=True,
+        )
         print("actuator :", guard_a.stdout.strip() or guard_a.stderr.strip())
         if guard_a.returncode != 0:
             return 3
@@ -324,24 +363,59 @@ def mission_run(args) -> int:
             if ts.returncode != 0:
                 return 3
 
-    record_cmd = [sys.executable, os.path.join(ROOT, "tools", "record_sqlite.py"),
-                  telemetry, "--db", os.path.join(ROOT, "storage", "vinograd.sqlite"),
-                  "--scenario-name", args.name, "--seed", str(args.seed),
-                  "--integrity-check"]
+    record_cmd = [
+        sys.executable,
+        os.path.join(ROOT, "tools", "record_sqlite.py"),
+        telemetry,
+        "--db",
+        os.path.join(ROOT, "storage", "vinograd.sqlite"),
+        "--scenario-name",
+        args.name,
+        "--seed",
+        str(args.seed),
+        "--integrity-check",
+    ]
     if args.guidance:
         record_cmd += ["--actuator", actuator]
     run(record_cmd, capture_output=True)
-    run([sys.executable, os.path.join(ROOT, "ai", "anomaly.py"), telemetry,
-         "--output", os.path.join(out, "analysis.json")], capture_output=True)
-    run([sys.executable, os.path.join(ROOT, "tools", "report.py"), telemetry,
-         "--analysis", os.path.join(out, "analysis.json"),
-         "--out-prefix", os.path.join(out, "report"),
-         "--title", f"vinograd mission: {args.name}"], capture_output=True)
+    run(
+        [
+            sys.executable,
+            os.path.join(ROOT, "ai", "anomaly.py"),
+            telemetry,
+            "--output",
+            os.path.join(out, "analysis.json"),
+        ],
+        capture_output=True,
+    )
+    run(
+        [
+            sys.executable,
+            os.path.join(ROOT, "tools", "report.py"),
+            telemetry,
+            "--analysis",
+            os.path.join(out, "analysis.json"),
+            "--out-prefix",
+            os.path.join(out, "report"),
+            "--title",
+            f"vinograd mission: {args.name}",
+        ],
+        capture_output=True,
+    )
 
-    print(json.dumps({"ok": True, "scenario": scenario, "telemetry": telemetry,
-                      "actuator": actuator if args.guidance else None,
-                      "events": os.path.join(out, "events.json"),
-                      "report": os.path.join(out, "report.md")}, indent=2))
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "scenario": scenario,
+                "telemetry": telemetry,
+                "actuator": actuator if args.guidance else None,
+                "events": os.path.join(out, "events.json"),
+                "report": os.path.join(out, "report.md"),
+            },
+            indent=2,
+        )
+    )
     return 0
 
 
@@ -358,17 +432,17 @@ def panel_run(config: str, script: str) -> int:
         debounce_us = int(cfg.get("debounce_us", debounce_us))
         hold_us = int(cfg.get("hold_us", hold_us))
     except (OSError, ValueError) as exc:
-        print(json.dumps({"warning": "panel_config_unreadable", "reason": str(exc)}),
-              file=sys.stderr)
+        print(json.dumps({"warning": "panel_config_unreadable", "reason": str(exc)}), file=sys.stderr)
     with open(script, encoding="utf-8") as fh:
-        proc = run([bin_path, "--debounce-us", str(debounce_us),
-                    "--hold-us", str(hold_us)],
-                   input=fh.read(), capture_output=True)
+        proc = run(
+            [bin_path, "--debounce-us", str(debounce_us), "--hold-us", str(hold_us)],
+            input=fh.read(),
+            capture_output=True,
+        )
     if proc.returncode != 0:
         print(proc.stderr, file=sys.stderr)
         return proc.returncode
-    actions = {1: "ARM", 2: "DISARM", 3: "ABORT", 4: "MODE_NEXT",
-               5: "DEPLOY", 6: "SELFTEST"}
+    actions = {1: "ARM", 2: "DISARM", 3: "ABORT", 4: "MODE_NEXT", 5: "DEPLOY", 6: "SELFTEST"}
     events = []
     for line in proc.stdout.splitlines():
         if not line.strip():
@@ -376,8 +450,7 @@ def panel_run(config: str, script: str) -> int:
         ev = json.loads(line)
         ev["action_name"] = actions.get(ev["action"], "?")
         events.append(ev)
-    print(json.dumps({"config": config, "script": script,
-                      "events": events, "count": len(events)}, indent=2))
+    print(json.dumps({"config": config, "script": script, "events": events, "count": len(events)}, indent=2))
     return 0
 
 
@@ -385,6 +458,7 @@ def panel_run(config: str, script: str) -> int:
 def devices_serve(args) -> int:
     sys.path.insert(0, HERE)
     import devicesim
+
     return devicesim.serve(args)
 
 
@@ -461,8 +535,10 @@ def interactive(args) -> int:
         backend = ask("hardware output backend: null/serial/linux", "null")
         args.backend = backend if backend in ("null", "serial", "linux") else "null"
         if args.backend != "null":
-            say("   Hardware output is opt-in. Check docs/safety.md, config/hardware.json "
-                "and tools/hardware_check.py first. EXPERIMENTAL.")
+            say(
+                "   Hardware output is opt-in. Check docs/safety.md, config/hardware.json "
+                "and tools/hardware_check.py first. EXPERIMENTAL."
+            )
             args.hardware_config = ask("hardware config path", "config/hardware.json")
             if args.backend == "serial":
                 args.serial_device = ask("serial device", "/dev/ttyUSB0")
@@ -491,8 +567,7 @@ def main(argv=None) -> int:
 
     mp = sub.add_parser("map-load", help="load a map source into the local index")
     mp.add_argument("source", help="world | region:KEY | pbf:PATH | json:PATH")
-    mp.add_argument("--bbox", default=None,
-                    help='clip a large file to "minlat,minlon,maxlat,maxlon"')
+    mp.add_argument("--bbox", default=None, help='clip a large file to "minlat,minlon,maxlat,maxlon"')
     mp.add_argument("--max-features", type=int, default=None)
 
     mr = sub.add_parser("run", help="run a mission non-interactively")
@@ -503,22 +578,29 @@ def main(argv=None) -> int:
     mr.add_argument("--name", default="vinograd-demo")
     mr.add_argument("--guidance", action="store_true")
     mr.add_argument("--arm", action="store_true", help="simulated physical ARM switch")
-    mr.add_argument("--interlocks", choices=["full", "none"], default="full",
-                    help="full (only supported value); --interlocks none was removed in 4.0.0")
-    mr.add_argument("--backend", choices=["null", "serial", "linux"], default="null",
-                    help="real hardware output backend (default null = simulation only)")
-    mr.add_argument("--hardware", action="store_true",
-                    help="opt in to real hardware output (independent of --realtime)")
-    mr.add_argument("--ack", default="",
-                    help='operator acknowledgement: "I have read docs/safety.md"')
+    mr.add_argument(
+        "--interlocks",
+        choices=["full", "none"],
+        default="full",
+        help="full (only supported value); --interlocks none was removed in 4.0.0",
+    )
+    mr.add_argument(
+        "--backend",
+        choices=["null", "serial", "linux"],
+        default="null",
+        help="real hardware output backend (default null = simulation only)",
+    )
+    mr.add_argument(
+        "--hardware", action="store_true", help="opt in to real hardware output (independent of --realtime)"
+    )
+    mr.add_argument("--ack", default="", help='operator acknowledgement: "I have read docs/safety.md"')
     mr.add_argument("--hardware-config", default=None, help="config/hardware.json path")
     mr.add_argument("--serial-device", default=None, help="e.g. /dev/ttyUSB0")
     mr.add_argument("--baud", type=int, default=None)
     mr.add_argument("--wind-speed", type=float, default=0.0, help="ambient wind speed (m/s)")
     mr.add_argument("--wind-dir", type=float, default=270.0, help="ambient wind direction (deg)")
     mr.add_argument("--realtime", action="store_true", help="pace simulation in real time")
-    mr.add_argument("--allow-arming", action="store_true",
-                    help="legacy no-op kept for old scripts; see --interlocks")
+    mr.add_argument("--allow-arming", action="store_true", help="legacy no-op kept for old scripts; see --interlocks")
 
     pp = sub.add_parser("panel", help="drive the C panel-button state machine")
     pp.add_argument("--config", default="config/panel.json")
@@ -533,17 +615,28 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     # Tombstone: --interlocks none still parses, then exits with the reason.
     if getattr(args, "interlocks", None) == "none":
-        print("error: --interlocks none was removed in 4.0.0 and cannot be re-enabled.\n"
-              "       Interlocks are always full. See docs/safety.md.\n"
-              "       (To run without hardware, use --backend null, which is the default.)",
-              file=sys.stderr)
+        print(
+            "error: --interlocks none was removed in 4.0.0 and cannot be re-enabled.\n"
+            "       Interlocks are always full. See docs/safety.md.\n"
+            "       (To run without hardware, use --backend null, which is the default.)",
+            file=sys.stderr,
+        )
         return 2
     if args.command in (None, "interactive"):
         return interactive(args)
     if args.command == "menu":
         import panel_menu
-        fwd = [f"--{k}={v}" for k, v in (("size", args.size), ("gpio", args.gpio),
-                                          ("keys", args.keys), ("gpio-base", args.gpio_base or None)) if v is not None]
+
+        fwd = [
+            f"--{k}={v}"
+            for k, v in (
+                ("size", args.size),
+                ("gpio", args.gpio),
+                ("keys", args.keys),
+                ("gpio-base", args.gpio_base or None),
+            )
+            if v is not None
+        ]
         fwd += [f"--{f}" for f in ("offline", "plain") if getattr(args, f)]
         return panel_menu.main(fwd)
     if args.command == "map-list":

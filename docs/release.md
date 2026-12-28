@@ -34,6 +34,15 @@ only; no hardware backend or device access is part of a release.
 Only the offline package zip is attested. If the publish job fails after the
 release was created, delete that release before re-running the job.
 
+The package file set is staged by `make offline-package DEST=<dir>`. The
+release workflow, the offline workflow and the Docker image all use that one
+target, so they cannot drift apart. Check it locally with:
+
+```bash
+make offline-package DEST=/tmp/vinograd-offline
+make -C /tmp/vinograd-offline offline-demo
+```
+
 ## SBOM
 
 The `sbom.cdx.json` committed to the repository is a convenience copy and can be

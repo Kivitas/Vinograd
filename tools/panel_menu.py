@@ -9,7 +9,7 @@ drop-down list; there is no typing except a digit spinner for coordinates.
            download exactly ONE extract, with a size confirm and a progress
            bar; reuse or delete maps already on disk.
   Mission  pick an anchor (place / map centre / coordinates), duration,
-           interlock profile, ARM switch, output backend, then run.
+           ARM switch, output backend, then run. Interlocks are always full.
   Network  link state, address and internet reachability of the RJ45 port.
 
 Inputs (any combination): keyboard arrows/Enter/Backspace (w s e b also),
@@ -21,6 +21,7 @@ emulates a small panel, e.g. 20x4 or 16x2.
 EXPERIMENT ONLY. Guidance/actuator output may drive real pins when a
 hardware backend is selected - read the README warnings first.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,7 +40,7 @@ ROOT = os.path.normpath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 
 import osm_catalog  # noqa: E402
-import osm_fetch    # noqa: E402
+import osm_fetch  # noqa: E402
 
 UP, DOWN, SELECT, BACK, PGUP, PGDN = "UP", "DOWN", "SELECT", "BACK", "PGUP", "PGDN"
 SCRIPT_KEYS = {"U": UP, "D": DOWN, "S": SELECT, "B": BACK, "P": PGUP, "N": PGDN}
@@ -90,9 +91,15 @@ class GpioKeys:
     `pins` maps UP/DOWN/SELECT/BACK to GPIO numbers. VINOGRAD_SYSFS_ROOT
     redirects /sys for tests. UP/DOWN auto-repeat while held."""
 
-    def __init__(self, pins: dict[str, int], active_low: bool = True,
-                 debounce_s: float = 0.03, repeat_s: float = 0.35, repeat_rate_s: float = 0.08,
-                 base: int = 0):
+    def __init__(
+        self,
+        pins: dict[str, int],
+        active_low: bool = True,
+        debounce_s: float = 0.03,
+        repeat_s: float = 0.35,
+        repeat_rate_s: float = 0.08,
+        base: int = 0,
+    ):
         # `base` is added to every pin: newer kernels number sysfs GPIOs from
         # the gpiochip base (see /sys/class/gpio/gpiochip*/base), not from 0.
         self.pins = {k: n + base for k, n in pins.items()}
@@ -105,8 +112,7 @@ class GpioKeys:
         root = os.environ.get("VINOGRAD_SYSFS_ROOT") or "/sys"
         self.paths = {k: f"{root}/class/gpio/gpio{n}/value" for k, n in pins.items()}
         for n in pins.values():  # export + input; errors are reported by hardware-check
-            for path, val in ((f"{root}/class/gpio/export", str(n)),
-                              (f"{root}/class/gpio/gpio{n}/direction", "in")):
+            for path, val in ((f"{root}/class/gpio/export", str(n)), (f"{root}/class/gpio/gpio{n}/direction", "in")):
                 with contextlib.suppress(OSError), open(path, "w") as fh:
                     fh.write(val)
 
@@ -123,11 +129,11 @@ class GpioKeys:
         for key in self.pins:
             if not self._pressed(key):
                 self.state[key] = False
-                self.since[key] = None      # released during debounce = noise
+                self.since[key] = None  # released during debounce = noise
                 continue
             if not self.state[key]:
                 if self.since[key] is None:
-                    self.since[key] = now   # first sighting: start debounce timer
+                    self.since[key] = now  # first sighting: start debounce timer
                 elif now - self.since[key] >= self.debounce_s:
                     self.state[key] = True
                     self.next_repeat[key] = now + self.repeat_s
@@ -179,6 +185,7 @@ class PlainDisplay:
 class CursesDisplay:
     def __init__(self, size: tuple[int, int] | None):
         import curses
+
         self.curses = curses
         self.scr = curses.initscr()
         curses.noecho()
@@ -195,18 +202,33 @@ class CursesDisplay:
         self.scr.erase()
         for i, line in enumerate(lines[: self.rows]):
             with contextlib.suppress(Exception):
-                self.scr.addstr(i, 0, clip(line, self.cols).ljust(self.cols),
-                                self.curses.A_REVERSE if line.startswith(">") else 0)
+                self.scr.addstr(
+                    i, 0, clip(line, self.cols).ljust(self.cols), self.curses.A_REVERSE if line.startswith(">") else 0
+                )
         self.scr.refresh()
 
     def getkey(self):
         c = self.scr.getch()
         c_ = self.curses
-        return {c_.KEY_UP: UP, c_.KEY_DOWN: DOWN, c_.KEY_PPAGE: PGUP, c_.KEY_NPAGE: PGDN,
-                10: SELECT, 13: SELECT, c_.KEY_ENTER: SELECT, c_.KEY_RIGHT: SELECT,
-                c_.KEY_BACKSPACE: BACK, 127: BACK, 27: BACK, c_.KEY_LEFT: BACK,
-                ord("w"): UP, ord("s"): DOWN, ord("e"): SELECT, ord("b"): BACK,
-                ord("q"): "QUIT"}.get(c)
+        return {
+            c_.KEY_UP: UP,
+            c_.KEY_DOWN: DOWN,
+            c_.KEY_PPAGE: PGUP,
+            c_.KEY_NPAGE: PGDN,
+            10: SELECT,
+            13: SELECT,
+            c_.KEY_ENTER: SELECT,
+            c_.KEY_RIGHT: SELECT,
+            c_.KEY_BACKSPACE: BACK,
+            127: BACK,
+            27: BACK,
+            c_.KEY_LEFT: BACK,
+            ord("w"): UP,
+            ord("s"): DOWN,
+            ord("e"): SELECT,
+            ord("b"): BACK,
+            ord("q"): "QUIT",
+        }.get(c)
 
     def close(self) -> None:
         with contextlib.suppress(Exception):
@@ -306,8 +328,7 @@ class UI:
         sel = 0
         while True:
             if self.d.rows < 4:  # 2-row panel: prompt on top, [Yes] No below
-                self.d.draw([" ".join(lines),
-                             f"[{yes}] {no}" if sel == 0 else f" {yes} [{no}]"])
+                self.d.draw([" ".join(lines), f"[{yes}] {no}" if sel == 0 else f" {yes} [{no}]"])
             else:
                 frame = list(lines[: max(1, self.d.rows - 2)])
                 frame.append(("> " if sel == 0 else "  ") + yes)
@@ -323,12 +344,13 @@ class UI:
 
     def viewer(self, title: str, lines: list[str]) -> None:
         import textwrap
+
         width = max(8, self.d.cols)
         lines = [seg for ln in lines for seg in (textwrap.wrap(ln, width, break_long_words=True) or [""])]
         body = max(1, self.d.rows - 1)
         top = 0
         while True:
-            self.d.draw([f"{title} {top + 1}/{max(1, len(lines))}", *lines[top: top + body]])
+            self.d.draw([f"{title} {top + 1}/{max(1, len(lines))}", *lines[top : top + body]])
             key = self.keys.read()
             if key == UP:
                 top = max(0, top - 1)
@@ -348,8 +370,7 @@ class UI:
         text, idx = initial, 0
         while True:
             cur = symbols[idx]
-            self.d.draw([title, text + ("[" + cur + "]"), "UP/DOWN pick SEL add",
-                         "BACK delete"][: self.d.rows])
+            self.d.draw([title, text + ("[" + cur + "]"), "UP/DOWN pick SEL add", "BACK delete"][: self.d.rows])
             key = self.keys.read()
             if key == UP:
                 idx = (idx + 1) % len(symbols)
@@ -370,8 +391,7 @@ class UI:
         fill = int(width * frac)
         bar = "[" + "#" * fill + "." * (width - fill) + "]"
         rate = done / max(1e-6, time.monotonic() - started)
-        info = f"{osm_catalog.human(done)}/{osm_catalog.human(total)}" if total \
-            else osm_catalog.human(done)
+        info = f"{osm_catalog.human(done)}/{osm_catalog.human(total)}" if total else osm_catalog.human(done)
         self.d.draw([title, bar, f"{info} {rate / 1e6:.1f}MB/s"[: self.d.cols], "BACK = pause"][: self.d.rows])
 
 
@@ -391,6 +411,7 @@ def state_path() -> str:
 def detect_serial_devices() -> list[str]:
     """Return sorted candidate serial device paths present on this host."""
     import glob
+
     found: list[str] = []
     for pat in ("/dev/ttyUSB*", "/dev/ttyACM*", "/dev/ttyAMA*", "/dev/serial/by-id/*"):
         found.extend(sorted(glob.glob(pat)))
@@ -480,10 +501,13 @@ class Settings:
 def bbox_around(lat: float, lon: float, km: float) -> str:
     """'minlat,minlon,maxlat,maxlon' for a square of half-width `km` (clamped to the globe)."""
     import math
+
     dlat = km / 111.0
     dlon = km / (111.0 * max(0.05, math.cos(math.radians(lat))))
-    return (f"{max(-90.0, lat - dlat):.5f},{max(-180.0, lon - dlon):.5f},"
-            f"{min(90.0, lat + dlat):.5f},{min(180.0, lon + dlon):.5f}")
+    return (
+        f"{max(-90.0, lat - dlat):.5f},{max(-180.0, lon - dlon):.5f},"
+        f"{min(90.0, lat + dlat):.5f},{min(180.0, lon + dlon):.5f}"
+    )
 
 
 class App:
@@ -509,8 +533,7 @@ class App:
             if self.offline:
                 self._nodes, self.catalog_source = osm_catalog._builtin(), "builtin"
             else:
-                self._nodes, self.catalog_source = osm_catalog.load(
-                    refresh=self.refresh_next, timeout=8.0)
+                self._nodes, self.catalog_source = osm_catalog.load(refresh=self.refresh_next, timeout=8.0)
                 self.refresh_next = False
                 if self.catalog_source == "builtin":
                     self.ui.message(["No internet:", "short built-in", "list only"])
@@ -519,37 +542,45 @@ class App:
     # --- main
     def main(self) -> None:
         while True:
-            pick = self.ui.menu("vinograd", [
-                "Map: " + self.s.map_label,
-                "Mission",
-                "Network",
-                "Hardware",
-                "About / safety",
-                "Quit"], hint="SEL open BACK quit")
+            pick = self.ui.menu(
+                "vinograd",
+                ["Map: " + self.s.map_label, "Mission", "Network", "Hardware", "About / safety", "Quit"],
+                hint="SEL open BACK quit",
+            )
             if pick is None or pick == 5:
                 self._save()
                 return
-            [self.map_menu, self.mission_menu, self.network_screen,
-             self.hardware_screen, self.about][pick]()
+            [self.map_menu, self.mission_menu, self.network_screen, self.hardware_screen, self.about][pick]()
 
     def about(self) -> None:
-        self.ui.viewer("About", [
-            "EXPERIMENT ONLY.",
-            "Simulated flight",
-            "software; hardware",
-            "backends can drive",
-            "real pins. Read",
-            "README first.",
-            "LGPL-3.0",
-            "(c) 2026 kivitas"])
+        self.ui.viewer(
+            "About",
+            [
+                "EXPERIMENT ONLY.",
+                "Simulated flight",
+                "software; hardware",
+                "backends can drive",
+                "real pins. Read",
+                "README first.",
+                "LGPL-3.0",
+                "(c) 2026 kivitas",
+            ],
+        )
 
     # --- map
     def map_menu(self) -> None:
         while True:
-            pick = self.ui.menu("Map", ["Browse online", "Downloaded maps",
-                                        "Bundled world (offline)", "Use current index",
-                                        "Refresh map list"],
-                                hint="only the map you pick")
+            pick = self.ui.menu(
+                "Map",
+                [
+                    "Browse online",
+                    "Downloaded maps",
+                    "Bundled world (offline)",
+                    "Use current index",
+                    "Refresh map list",
+                ],
+                hint="only the map you pick",
+            )
             if pick is None:
                 return
             if pick == 0:
@@ -575,22 +606,25 @@ class App:
         nodes = self.nodes()
         kids = osm_catalog.children(nodes, parent)
         node = nodes.get(parent)
-        have = {f[:-len(".osm.pbf")] for f in os.listdir(osm_fetch.maps_dir())
-                if f.endswith(".osm.pbf")} if os.path.isdir(osm_fetch.maps_dir()) else set()
+        have = (
+            {f[: -len(".osm.pbf")] for f in os.listdir(osm_fetch.maps_dir()) if f.endswith(".osm.pbf")}
+            if os.path.isdir(osm_fetch.maps_dir())
+            else set()
+        )
         entries: list[tuple[str, str, bool]] = []  # label, id, descend
         if node:
             entries.append((f"[this: {node['name']}]", parent, False))
         for k in kids:
             local = k["id"].replace("/", "__") in have
-            entries.append((("* " if local else "") + k["name"] + (" >" if k["has_children"] else ""),
-                            k["id"], k["has_children"]))
-        title = (osm_catalog.path_of(nodes, parent)[-1] if node else "Regions")
+            entries.append(
+                (("* " if local else "") + k["name"] + (" >" if k["has_children"] else ""), k["id"], k["has_children"])
+            )
+        title = osm_catalog.path_of(nodes, parent)[-1] if node else "Regions"
         if self.catalog_source == "builtin" and not parent:
             title = "Regions(offl)"
         sel = 0
         while True:
-            pick = self.ui.menu(title, [e[0] for e in entries], sel,
-                                hint="* = on disk, > = more")
+            pick = self.ui.menu(title, [e[0] for e in entries], sel, hint="* = on disk, > = more")
             if pick is None:
                 return False
             sel = pick
@@ -607,15 +641,20 @@ class App:
         path = osm_fetch.target_path(node_id)
         cached = os.path.exists(path)
         size = os.path.getsize(path) if cached else osm_catalog.remote_size(n["url"])
-        prompt = ["Use cached map?" if cached else "Download map?",
-                  f"{n['name']} {osm_catalog.human(size)}"]
-        need = 0 if cached or size is None else size - (
-            os.path.getsize(path + ".part") if os.path.exists(path + ".part") else 0)
+        prompt = ["Use cached map?" if cached else "Download map?", f"{n['name']} {osm_catalog.human(size)}"]
+        need = (
+            0
+            if cached or size is None
+            else size - (os.path.getsize(path + ".part") if os.path.exists(path + ".part") else 0)
+        )
         os.makedirs(osm_fetch.maps_dir(), exist_ok=True)
         free = shutil.disk_usage(osm_fetch.maps_dir()).free
         if need > free:  # physics, not a gate: the write would fail; operator may still try
-            if not self.ui.confirm(["LOW DISK", f"need {osm_catalog.human(need)}",
-                                    f"free {osm_catalog.human(free)}"], "Try anyway", "Cancel"):
+            if not self.ui.confirm(
+                ["LOW DISK", f"need {osm_catalog.human(need)}", f"free {osm_catalog.human(free)}"],
+                "Try anyway",
+                "Cancel",
+            ):
                 return False
         elif not self.ui.confirm(prompt, "Yes", "No"):
             return False
@@ -640,8 +679,9 @@ class App:
                 self.ui.message(["Paused", "Partial file kept;", "download again", "to resume"])
                 return False
             if rc != 0:
-                self.ui.message(["Download failed"] + [ln for ln in err.getvalue().splitlines()[-2:]]
-                                + ["Retry resumes"])
+                self.ui.message(
+                    ["Download failed"] + [ln for ln in err.getvalue().splitlines()[-2:]] + ["Retry resumes"]
+                )
                 return False
         return self.load_source(f"region:{node_id}", n["name"])
 
@@ -658,8 +698,10 @@ class App:
             for f in files:
                 part = f.endswith(".part")
                 stem = f[: -len(".osm.pbf.part")] if part else f[: -len(".osm.pbf")]
-                labels.append(f"{'~' if part else ''}{stem.replace('__', '/')} "
-                              f"{osm_catalog.human(os.path.getsize(os.path.join(d, f)))}")
+                labels.append(
+                    f"{'~' if part else ''}{stem.replace('__', '/')} "
+                    f"{osm_catalog.human(os.path.getsize(os.path.join(d, f)))}"
+                )
             pick = self.ui.menu("On disk", labels, hint="~ = paused download")
             if pick is None:
                 return False
@@ -667,8 +709,9 @@ class App:
             part = f.endswith(".part")
             stem = f[: -len(".osm.pbf.part")] if part else f[: -len(".osm.pbf")]
             node_id = stem.replace("__", "/")
-            act = self.ui.menu(stem[: self.ui.d.cols - 2],
-                               ["Resume download" if part else "Load into index", "Delete file", "Back"])
+            act = self.ui.menu(
+                stem[: self.ui.d.cols - 2], ["Resume download" if part else "Load into index", "Delete file", "Back"]
+            )
             if act == 0:
                 if part:
                     if node_id not in self.nodes():
@@ -689,16 +732,17 @@ class App:
         if size < self.BIG_EXTRACT:
             return True, None
         while True:
-            pick = self.ui.menu(f"Big map {osm_catalog.human(size)}",
-                                ["Area around point", "Whole extract (slow)"],
-                                hint="index only what you need")
+            pick = self.ui.menu(
+                f"Big map {osm_catalog.human(size)}",
+                ["Area around point", "Whole extract (slow)"],
+                hint="index only what you need",
+            )
             if pick is None:
                 return False, None
             if pick == 1:
                 return True, None
             s = self.s
-            src = self.ui.menu("Centre", [f"Anchor {s.anchor[0]:.3f},{s.anchor[1]:.3f}",
-                                          "Enter coordinates"])
+            src = self.ui.menu("Centre", [f"Anchor {s.anchor[0]:.3f},{s.anchor[1]:.3f}", "Enter coordinates"])
             if src is None:
                 continue
             if src == 1:
@@ -711,6 +755,7 @@ class App:
 
     def load_source(self, source: str, label: str) -> bool:
         import vinograd
+
         bbox = None
         local = None
         if source.startswith("region:"):
@@ -741,6 +786,7 @@ class App:
     @staticmethod
     def _index() -> str | None:
         import vinograd
+
         p = vinograd.index_path()
         return p if os.path.exists(p) else None
 
@@ -753,12 +799,14 @@ class App:
         with contextlib.closing(sqlite3.connect(p)) as conn:
             cell = conn.execute(
                 "SELECT cell_lat, cell_lon, COUNT(*) c FROM osm_features "
-                "GROUP BY cell_lat, cell_lon ORDER BY c DESC LIMIT 1").fetchone()
+                "GROUP BY cell_lat, cell_lon ORDER BY c DESC LIMIT 1"
+            ).fetchone()
             if not cell:
                 return None
             row = conn.execute(
-                "SELECT AVG(centroid_lat), AVG(centroid_lon) FROM osm_features "
-                "WHERE cell_lat=? AND cell_lon=?", (cell[0], cell[1])).fetchone()
+                "SELECT AVG(centroid_lat), AVG(centroid_lon) FROM osm_features WHERE cell_lat=? AND cell_lon=?",
+                (cell[0], cell[1]),
+            ).fetchone()
             return (round(row[0], 5), round(row[1], 5))
 
     def pick_place(self) -> None:
@@ -788,34 +836,34 @@ class App:
                     "(kind='aeroway' OR subtype IN "
                     "('aerodrome','runway','helipad','launchpad','launch_pad','taxiway','apron') "
                     "OR kind IN ('aerodrome','runway','helipad','launchpad','launch_pad'))"
-                    if has_subtype else
-                    "kind IN ('aeroway','aerodrome','runway','helipad','launchpad','launch_pad')"
+                    if has_subtype
+                    else "kind IN ('aeroway','aerodrome','runway','helipad','launchpad','launch_pad')"
                 )
             elif ci == 2:
                 cat_where = (
                     "(kind IN ('natural','elevation') OR subtype IN ('peak','volcano','saddle','cliff','ridge','spot') "
                     "OR kind IN ('peak','volcano','saddle','cliff','ridge'))"
-                    if has_subtype else
-                    "kind IN ('natural','elevation','peak','volcano','saddle','cliff','ridge')"
+                    if has_subtype
+                    else "kind IN ('natural','elevation','peak','volcano','saddle','cliff','ridge')"
                 )
             elif ci == 3:
                 cat_where = (
                     "(kind IN ('man_made','building') OR subtype IN ('tower','mast','chimney','radar') "
                     "OR kind IN ('tower','mast','chimney','radar'))"
-                    if has_subtype else
-                    "kind IN ('man_made','building','tower','mast','chimney','radar')"
+                    if has_subtype
+                    else "kind IN ('man_made','building','tower','mast','chimney','radar')"
                 )
             else:
                 cat_where = (
                     "(kind='place' OR subtype IN ('city','town','village','hamlet','suburb') "
                     "OR kind IN ('city','town','village','hamlet','suburb'))"
-                    if has_subtype else
-                    "kind IN ('place','city','town','village','hamlet','suburb')"
+                    if has_subtype
+                    else "kind IN ('place','city','town','village','hamlet','suburb')"
                 )
 
             named = f"name IS NOT NULL AND name<>'' AND {cat_where}"
-            letters = [r[0] for r in conn.execute(
-                f"SELECT DISTINCT UPPER(SUBSTR(name,1,1)) c FROM osm_features WHERE {named} ORDER BY c")]  # noqa: S608 (fixed clauses)
+            first_letter_sql = f"SELECT DISTINCT UPPER(SUBSTR(name,1,1)) c FROM osm_features WHERE {named} ORDER BY c"  # noqa: S608
+            letters = [r[0] for r in conn.execute(first_letter_sql)]
             if not letters:
                 self.ui.message(["No named places"])
                 return
@@ -826,11 +874,17 @@ class App:
             limit = 300
             count = conn.execute(
                 f"SELECT COUNT(*) FROM osm_features WHERE {named} AND UPPER(SUBSTR(name,1,1))=?",  # noqa: S608 (fixed clauses)
-                (prefix,)).fetchone()[0]
+                (prefix,),
+            ).fetchone()[0]
             if count > limit:  # too many for one list: narrow by the second letter
-                seconds = [r[0] for r in conn.execute(
-                    f"SELECT DISTINCT UPPER(SUBSTR(name,1,2)) c FROM osm_features "  # noqa: S608 (fixed clauses)
-                    f"WHERE {named} AND UPPER(SUBSTR(name,1,1))=? ORDER BY c", (prefix,))]
+                seconds = [
+                    r[0]
+                    for r in conn.execute(
+                        f"SELECT DISTINCT UPPER(SUBSTR(name,1,2)) c FROM osm_features "  # noqa: S608 (fixed clauses)
+                        f"WHERE {named} AND UPPER(SUBSTR(name,1,1))=? ORDER BY c",
+                        (prefix,),
+                    )
+                ]
                 si = self.ui.menu(f"{prefix}.. ({count})", seconds)
                 if si is None:
                     return
@@ -846,7 +900,8 @@ class App:
             rows = conn.execute(
                 f"SELECT {', '.join(sel_cols)} FROM osm_features "  # noqa: S608 (fixed clauses)
                 f"WHERE {named} AND UPPER(SUBSTR(name,1,{len(prefix)}))=? ORDER BY name LIMIT {limit}",
-                (prefix,)).fetchall()
+                (prefix,),
+            ).fetchall()
         finally:
             conn.close()
 
@@ -904,8 +959,7 @@ class App:
                 return
             sel = pick
             if pick == 0:
-                a = self.ui.menu("Anchor", ["Pick named place", "Map centre",
-                                            "Enter coordinates"])
+                a = self.ui.menu("Anchor", ["Pick named place", "Map centre", "Enter coordinates"])
                 if a == 0:
                     self.pick_place()
                 elif a == 1:
@@ -917,8 +971,11 @@ class App:
                 elif a == 2:
                     self.set_coords()
             elif pick == 1:
-                d = self.ui.menu("Duration", [f"{v}s" if v < 120 else f"{v // 60} min" for v in DURATIONS],
-                                 DURATIONS.index(int(s.duration)) if int(s.duration) in DURATIONS else 1)
+                d = self.ui.menu(
+                    "Duration",
+                    [f"{v}s" if v < 120 else f"{v // 60} min" for v in DURATIONS],
+                    DURATIONS.index(int(s.duration)) if int(s.duration) in DURATIONS else 1,
+                )
                 if d is not None:
                     s.duration = float(DURATIONS[d])
             elif pick == 2:
@@ -929,8 +986,7 @@ class App:
             elif pick == 4:
                 s.arm = not s.arm
             elif pick == 5:
-                b = self.ui.menu("Output", ["null (sim only)", "serial node", "linux pins"],
-                                 BACKENDS.index(s.backend))
+                b = self.ui.menu("Output", ["null (sim only)", "serial node", "linux pins"], BACKENDS.index(s.backend))
                 if b is not None:
                     s.backend = BACKENDS[b]
             else:
@@ -942,13 +998,25 @@ class App:
     def run_mission(self) -> None:
         import argparse as ap
         import vinograd
+
         s = self.s
         args = ap.Namespace(
-            anchor=f"{s.anchor[0]},{s.anchor[1]}", city=None, duration=s.duration, seed=42,
-            name=s.name, guidance=s.guidance, arm=s.arm, interlocks="full",
-            backend=s.backend, hardware_config=s.hardware_config if s.backend != "null" else None,
-            serial_device=s.serial_device if s.backend == "serial" else None, baud=None,
-            hardware=False, ack="", allow_arming=True)
+            anchor=f"{s.anchor[0]},{s.anchor[1]}",
+            city=None,
+            duration=s.duration,
+            seed=42,
+            name=s.name,
+            guidance=s.guidance,
+            arm=s.arm,
+            interlocks="full",
+            backend=s.backend,
+            hardware_config=s.hardware_config if s.backend != "null" else None,
+            serial_device=s.serial_device if s.backend == "serial" else None,
+            baud=None,
+            hardware=False,
+            ack="",
+            allow_arming=True,
+        )
         self.ui.message(["Running mission", f"{int(s.duration)}s sim", "please wait..."], wait=False)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -958,21 +1026,30 @@ class App:
                 rc = 2
                 print(f"error: {exc}", file=err)
         text = [ln for ln in (out.getvalue() + err.getvalue()).splitlines() if ln.strip()]
-        text = [("DONE ok" if rc == 0 else f"FAILED rc={rc}")] \
-            + ([f"HW OUT: {s.backend}"] if s.backend != "null" else []) + text
+        text = (
+            [*s.interlock_warnings, ("DONE ok" if rc == 0 else f"FAILED rc={rc}")]
+            + ([f"HW OUT: {s.backend}"] if s.backend != "null" else [])
+            + text
+        )
         self.ui.viewer("Result", text)
 
     # --- hardware
     def hardware_screen(self) -> None:
         import hardware_check
+
         sel = 0
         while True:
-            pick = self.ui.menu("Hardware", [
-                f"Port {os.path.basename(self.s.serial_device)}",
-                "Check config & pins",
-                "Send safe frame",
-                "Monitor peripherals",
-            ], sel, hint="serial & GPIO bench")
+            pick = self.ui.menu(
+                "Hardware",
+                [
+                    f"Port {os.path.basename(self.s.serial_device)}",
+                    "Check config & pins",
+                    "Send safe frame",
+                    "Monitor peripherals",
+                ],
+                sel,
+                hint="serial & GPIO bench",
+            )
             if pick is None:
                 return
             sel = pick
@@ -981,8 +1058,7 @@ class App:
                 opts = list(devs)
                 if self.s.serial_device not in opts:
                     opts.append(self.s.serial_device + " (not found)")
-                psel = self.ui.menu("Serial port", opts,
-                                    hint=f"{len(devs)} detected")
+                psel = self.ui.menu("Serial port", opts, hint=f"{len(devs)} detected")
                 if psel is not None:
                     self.s.serial_device = opts[psel].split(" ", 1)[0]
                     self._save()
@@ -994,12 +1070,14 @@ class App:
                     cfg["backend"] = self.s.backend
                     cfg["serial_device"] = self.s.serial_device
                     ok, problems = hardware_check.check(cfg)
-                    lines = [f"Status: {'OK' if ok else 'PROBLEMS'}",
-                             f"Backend: {self.s.backend}",
-                             f"Port: {self.s.serial_device}",
-                             f"Baud: {cfg.get('baud', 115200)}",
-                             f"PWM chip: {cfg.get('pwm_chip')}",
-                             f"Ign/Arm: {cfg.get('igniter_pin')}/{cfg.get('arm_pin')}"]
+                    lines = [
+                        f"Status: {'OK' if ok else 'PROBLEMS'}",
+                        f"Backend: {self.s.backend}",
+                        f"Port: {self.s.serial_device}",
+                        f"Baud: {cfg.get('baud', 115200)}",
+                        f"PWM chip: {cfg.get('pwm_chip')}",
+                        f"Ign/Arm: {cfg.get('igniter_pin')}/{cfg.get('arm_pin')}",
+                    ]
                     lines += [f"! {p}" for p in problems]
                 except (OSError, ValueError) as exc:
                     lines = ["Config unreadable", str(exc)]
@@ -1016,17 +1094,27 @@ class App:
                     frame = hardware_check.encode_frame(0xFFFFFFFF, 0, 1, 0, 0, 0, 0, 1000)
                     try:
                         import termios
-                        baud_map = {9600: termios.B9600, 19200: termios.B19200,
-                                    38400: termios.B38400, 57600: termios.B57600,
-                                    115200: termios.B115200, 230400: termios.B230400}
+
+                        baud_map = {
+                            9600: termios.B9600,
+                            19200: termios.B19200,
+                            38400: termios.B38400,
+                            57600: termios.B57600,
+                            115200: termios.B115200,
+                            230400: termios.B230400,
+                        }
                         fd = os.open(self.s.serial_device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
                         try:
                             attrs = termios.tcgetattr(fd)
                             speed = baud_map.get(baud, termios.B115200)
                             attrs[4] = attrs[5] = speed
                             attrs[0] = attrs[1] = attrs[3] = 0
-                            attrs[2] = (attrs[2] & ~(termios.PARENB | termios.CSTOPB | termios.CSIZE)) \
-                                | termios.CS8 | termios.CLOCAL | termios.CREAD
+                            attrs[2] = (
+                                (attrs[2] & ~(termios.PARENB | termios.CSTOPB | termios.CSIZE))
+                                | termios.CS8
+                                | termios.CLOCAL
+                                | termios.CREAD
+                            )
                             termios.tcsetattr(fd, termios.TCSANOW, attrs)
                             os.write(fd, frame)
                         finally:
@@ -1042,6 +1130,7 @@ class App:
         import errno
         import hardware_check
         import termios
+
         cfg_path = os.path.join(ROOT, self.s.hardware_config)
         try:
             cfg = hardware_check.load_config(cfg_path)
@@ -1056,9 +1145,16 @@ class App:
             return
 
         keys_tracked = (
-            "sonar_m", "lidar_m", "radar_m", "radar_vel",
-            "temp_c", "pressure_hpa", "imu_g",
-            "btn_arm", "btn_abort", "crc_errors",
+            "sonar_m",
+            "lidar_m",
+            "radar_m",
+            "radar_vel",
+            "temp_c",
+            "pressure_hpa",
+            "imu_g",
+            "btn_arm",
+            "btn_abort",
+            "crc_errors",
         )
         latest: dict[str, object] = {k: None for k in keys_tracked}
         rx_buf = ""
@@ -1078,16 +1174,25 @@ class App:
             return str(val)
 
         try:
-            baud_map = {9600: termios.B9600, 19200: termios.B19200,
-                        38400: termios.B38400, 57600: termios.B57600,
-                        115200: termios.B115200, 230400: termios.B230400}
+            baud_map = {
+                9600: termios.B9600,
+                19200: termios.B19200,
+                38400: termios.B38400,
+                57600: termios.B57600,
+                115200: termios.B115200,
+                230400: termios.B230400,
+            }
             with contextlib.suppress(termios.error):
                 attrs = termios.tcgetattr(fd)
                 speed = baud_map.get(baud, termios.B115200)
                 attrs[4] = attrs[5] = speed
                 attrs[0] = attrs[1] = attrs[3] = 0
-                attrs[2] = (attrs[2] & ~(termios.PARENB | termios.CSTOPB | termios.CSIZE)) \
-                    | termios.CS8 | termios.CLOCAL | termios.CREAD
+                attrs[2] = (
+                    (attrs[2] & ~(termios.PARENB | termios.CSTOPB | termios.CSIZE))
+                    | termios.CS8
+                    | termios.CLOCAL
+                    | termios.CREAD
+                )
                 termios.tcsetattr(fd, termios.TCSANOW, attrs)
 
             while True:
@@ -1174,12 +1279,14 @@ class App:
         net = "/sys/class/net"
         ifaces = sorted(i for i in os.listdir(net) if i != "lo") if os.path.isdir(net) else []
         for i in ifaces:
+
             def rd(name: str, iface: str = i) -> str:
                 try:
                     with open(f"{net}/{iface}/{name}") as fh:
                         return fh.read().strip()
                 except OSError:
                     return "?"
+
             state = rd("operstate")
             speed = rd("speed")
             lines.append(f"{i} {state}" + (f" {speed}Mb" if speed not in ("?", "-1") else ""))
@@ -1232,12 +1339,12 @@ def parse_gpio(spec: str) -> dict[str, int]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--size", default=None, help="panel size COLSxROWS, e.g. 20x4")
     ap.add_argument("--gpio", default=None, help="up=N,down=N,select=N,back=N or 'auto' (config/panel.json)")
-    ap.add_argument("--gpio-base", type=int, default=0,
-                    help="added to each GPIO number (sysfs gpiochip base on newer kernels)")
+    ap.add_argument(
+        "--gpio-base", type=int, default=0, help="added to each GPIO number (sysfs gpiochip base on newer kernels)"
+    )
     ap.add_argument("--keys", default=None, help="scripted keys U D S B P N (tests)")
     ap.add_argument("--plain", action="store_true", help="print frames instead of curses")
     ap.add_argument("--offline", action="store_true", help="skip the internet catalogue")

@@ -13,6 +13,7 @@ formatted with 3 decimals.
 
 Devices are SIMULATED. Nothing here talks to hardware.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -33,8 +34,7 @@ def frame_mac(key: bytes, device: str, seq: int, ts_us: int, range_m: float) -> 
 
 def make_frame(key: bytes, device: str, seq: int, ts_us: int) -> dict:
     # Deterministic simulated ranges per device class, with noise.
-    base = {"lidar": 120.0, "sonar": 12.0, "radar": 380.0,
-            "esp32": 0.0, "arduino": 0.0}[device]
+    base = {"lidar": 120.0, "sonar": 12.0, "radar": 380.0, "esp32": 0.0, "arduino": 0.0}[device]
     r = base + 8.0 * math.sin(seq / 25.0) + (0.05 * ((seq * 37) % 11))
     r = round(max(0.0, r), 3)
     frame = {"device": device, "seq": seq, "ts_us": ts_us, "range_m": r}
@@ -49,7 +49,6 @@ def make_frame(key: bytes, device: str, seq: int, ts_us: int) -> dict:
         frame["btn_abort"] = 0
     frame["mac"] = frame_mac(key, device, seq, ts_us, r)
     return frame
-
 
 
 def serve(args) -> int:
@@ -67,8 +66,9 @@ def serve(args) -> int:
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind(("127.0.0.1", args.port))
     srv.listen(1)
-    print(json.dumps({"listening": f"127.0.0.1:{args.port}",
-                      "frames": args.frames, "devices": list(DEVICES)}), flush=True)
+    print(
+        json.dumps({"listening": f"127.0.0.1:{args.port}", "frames": args.frames, "devices": list(DEVICES)}), flush=True
+    )
     try:
         conn, _addr = srv.accept()
     except KeyboardInterrupt:

@@ -1,4 +1,5 @@
 """Offline benchmark tool: output shape and the 10^5-row regression gate."""
+
 import argparse
 import json
 from pathlib import Path
@@ -37,7 +38,10 @@ class BenchmarkTest(unittest.TestCase):
             output = Path(tmp) / "bench.json"
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "--sizes", "120", "--output", str(output)],
-                capture_output=True, text=True, timeout=120, check=False,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             data = json.loads(output.read_text(encoding="utf-8"))
@@ -56,8 +60,16 @@ class BenchmarkTest(unittest.TestCase):
             self.assertEqual(data["regression_gate"]["problems"], [])
             baseline = Path(tmp) / "baseline.json"
             baseline.write_text(json.dumps({"cases": [case(100_000, 0.001)]}), encoding="utf-8")
-            command = [sys.executable, str(SCRIPT), "--sizes", "120", "--baseline",
-                       str(baseline), "--output", str(output)]
+            command = [
+                sys.executable,
+                str(SCRIPT),
+                "--sizes",
+                "120",
+                "--baseline",
+                str(baseline),
+                "--output",
+                str(output),
+            ]
             gated = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
             self.assertEqual(gated.returncode, 0, gated.stderr)
             written = json.loads(output.read_text(encoding="utf-8"))

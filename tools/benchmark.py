@@ -4,6 +4,7 @@
 Timings are measured wall-clock on this host and written into the
 report; nothing here is estimated. Run: make bench
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,22 +33,41 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory() as td:
         scenario = os.path.join(td, "bench_scenario.json")
         csv_out = os.path.join(td, "bench.csv")
-        subprocess.run([  # noqa: S603 (argv list, no shell)
-            sys.executable, "simulation/python-scenarios/generate_scenario.py",
-            "--output", scenario, "--city", "San Francisco",
-            "--seed", "1", "--duration-s", "60",
-        ], check=True, capture_output=True, text=True, cwd=ROOT)
+        subprocess.run(  # noqa: S603 (argv list, no shell)
+            [
+                sys.executable,
+                "simulation/python-scenarios/generate_scenario.py",
+                "--output",
+                scenario,
+                "--city",
+                "San Francisco",
+                "--seed",
+                "1",
+                "--duration-s",
+                "60",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+        )
 
-        engine_s = run_timed([
-            os.path.join(ROOT, "build", "bin", "sim-engine"), "run",
-            "--scenario", scenario, "--output", csv_out,
-            "--steps", str(args.records)])
-        guard_s = run_timed([
-            os.path.join(ROOT, "build", "bin", "rust-guard"),
-            "validate", csv_out, "--strict"])
-        ts_s = run_timed([
-            "node", os.path.join(ROOT, "build", "bin", "ts-gate.js"),
-            csv_out, "--min-rows", str(args.records)])
+        engine_s = run_timed(
+            [
+                os.path.join(ROOT, "build", "bin", "sim-engine"),
+                "run",
+                "--scenario",
+                scenario,
+                "--output",
+                csv_out,
+                "--steps",
+                str(args.records),
+            ]
+        )
+        guard_s = run_timed([os.path.join(ROOT, "build", "bin", "rust-guard"), "validate", csv_out, "--strict"])
+        ts_s = run_timed(
+            ["node", os.path.join(ROOT, "build", "bin", "ts-gate.js"), csv_out, "--min-rows", str(args.records)]
+        )
         size = os.path.getsize(csv_out)
 
     report = {

@@ -10,6 +10,7 @@ inserted into `telemetry`; it is counted and reported. Corrupt input
 stays visible in the run summary instead of silently poisoning
 historical queries.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -59,10 +60,8 @@ def main(argv=None) -> int:
     ap.add_argument("--scenario-name", default="demo")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--region", default="")
-    ap.add_argument("--actuator", default=None,
-                    help="actuator CSV for the same mission (guidance experiment)")
-    ap.add_argument("--integrity-check", action="store_true",
-                    help="run SQLite integrity_check after insert")
+    ap.add_argument("--actuator", default=None, help="actuator CSV for the same mission (guidance experiment)")
+    ap.add_argument("--integrity-check", action="store_true", help="run SQLite integrity_check after insert")
     args = ap.parse_args(argv)
 
     os.makedirs(os.path.dirname(os.path.abspath(args.db)) or ".", exist_ok=True)
@@ -73,11 +72,16 @@ def main(argv=None) -> int:
     # runs is an operator decision, not something this tool should guess.
     existing = [row[1] for row in conn.execute("PRAGMA table_info(telemetry)")]
     if existing and "sys_state" not in existing:
-        print(json.dumps({
-            "error": "incompatible_db_schema",
-            "db": args.db,
-            "hint": "database predates schema 2.0; move it aside or record to a new path",
-        }), file=sys.stderr)
+        print(
+            json.dumps(
+                {
+                    "error": "incompatible_db_schema",
+                    "db": args.db,
+                    "hint": "database predates schema 2.0; move it aside or record to a new path",
+                }
+            ),
+            file=sys.stderr,
+        )
         return 2
 
     with open(SCHEMA, encoding="utf-8") as fh:
@@ -89,17 +93,19 @@ def main(argv=None) -> int:
         reader = csv.DictReader(fh)
         header = ",".join(reader.fieldnames or [])
         if header != HEADER:
-            print(json.dumps({"error": "header_mismatch", "schema_version": SCHEMA_VERSION,
-                              "got": header}), file=sys.stderr)
+            print(
+                json.dumps({"error": "header_mismatch", "schema_version": SCHEMA_VERSION, "got": header}),
+                file=sys.stderr,
+            )
             return 2
         cur = conn.execute(
             "INSERT INTO scenarios(name,seed,region,created_at_us) VALUES(?,?,?,?)",
-            (args.scenario_name, args.seed, args.region, time.time_ns() // 1000))
+            (args.scenario_name, args.seed, args.region, time.time_ns() // 1000),
+        )
         scenario_id = cur.lastrowid
 
         placeholders = ",".join("?" for _ in range(1 + len(TELEMETRY_COLUMNS)))
-        sql = (f"INSERT INTO telemetry(scenario_id,{','.join(TELEMETRY_COLUMNS)}) "
-               f"VALUES({placeholders})")
+        sql = f"INSERT INTO telemetry(scenario_id,{','.join(TELEMETRY_COLUMNS)}) VALUES({placeholders})"
         batch: list[tuple] = []
         for row in reader:
             ok, reason = row_is_valid(row)
@@ -136,7 +142,8 @@ def main(argv=None) -> int:
                     asql = (
                         f"INSERT OR REPLACE INTO actuator_commands(scenario_id,"
                         f"{','.join(act.COLUMNS)}) VALUES("
-                        f"{','.join('?' for _ in range(1 + len(act.COLUMNS))) })")
+                        f"{','.join('?' for _ in range(1 + len(act.COLUMNS)))})"
+                    )
                     abatch = []
                     for row in areader:
                         vals = [scenario_id]
@@ -157,25 +164,34 @@ def main(argv=None) -> int:
 
     conn.execute(
         "INSERT INTO audit_log(timestamp_us,actor,action,detail) VALUES(?,?,?,?)",
-        (time.time_ns() // 1000, "record_sqlite.py", "record",
-         f"scenario={args.scenario_name} inserted={inserted} quarantined={quarantined}"))
+        (
+            time.time_ns() // 1000,
+            "record_sqlite.py",
+            "record",
+            f"scenario={args.scenario_name} inserted={inserted} quarantined={quarantined}",
+        ),
+    )
     conn.commit()
 
     integrity = None
     if args.integrity_check:
         integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
 
-    print(json.dumps({
-        "scenario_id": scenario_id,
-        "inserted": inserted,
-        "quarantined": quarantined,
-        "quarantine_reasons": reasons,
-        "actuator_inserted": actuator_inserted,
-        "actuator_error": actuator_error,
-        "db": args.db,
-        "schema_version": SCHEMA_VERSION,
-        "integrity_check": integrity,
-    }))
+    print(
+        json.dumps(
+            {
+                "scenario_id": scenario_id,
+                "inserted": inserted,
+                "quarantined": quarantined,
+                "quarantine_reasons": reasons,
+                "actuator_inserted": actuator_inserted,
+                "actuator_error": actuator_error,
+                "db": args.db,
+                "schema_version": SCHEMA_VERSION,
+                "integrity_check": integrity,
+            }
+        )
+    )
     return 0
 
 

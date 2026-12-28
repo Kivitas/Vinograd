@@ -18,6 +18,7 @@ Model backends: `backends()` reports whether onnxruntime / torch /
 tensorflow are importable on this host. Nothing is silently substituted:
 if none is present, the deterministic baseline runs and says so.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -35,8 +36,16 @@ MODEL_ID = "baseline-rules-zscore"
 MODEL_VERSION = "2.0.0"
 Z_THRESHOLD = 6.0
 WINDOW = 50
-CHANNELS = ["vibration_mm_s", "temp_c", "pressure_hpa", "accel_x", "accel_y",
-            "battery_pct", "cpu_temp_c", "ram_used_pct"]
+CHANNELS = [
+    "vibration_mm_s",
+    "temp_c",
+    "pressure_hpa",
+    "accel_x",
+    "accel_y",
+    "battery_pct",
+    "cpu_temp_c",
+    "ram_used_pct",
+]
 
 STATE_NAMES = {0: "BOOT", 1: "NOMINAL", 2: "DEGRADED", 3: "SAFE", 4: "FAULT", 5: "RECOVERY"}
 
@@ -45,8 +54,7 @@ def backends() -> dict[str, bool]:
     """Which optional ML runtimes are importable here (no import side effects)."""
     return {
         name: importlib.util.find_spec(mod) is not None
-        for name, mod in (("onnxruntime", "onnxruntime"), ("pytorch", "torch"),
-                          ("tensorflow", "tensorflow"))
+        for name, mod in (("onnxruntime", "onnxruntime"), ("pytorch", "torch"), ("tensorflow", "tensorflow"))
     }
 
 
@@ -89,8 +97,7 @@ def analyse(rows: list[dict]) -> dict:
                 violation = f"{name}:out_of_range({v})"
                 break
         if violation:
-            findings.append({"seq": i, "kind": "schema_violation",
-                             "why": violation, "contributors": [violation]})
+            findings.append({"seq": i, "kind": "schema_violation", "why": violation, "contributors": [violation]})
             continue
 
         state = _classify(row)
@@ -103,17 +110,32 @@ def analyse(rows: list[dict]) -> dict:
         vib = _f(row, "vibration_mm_s")
         temp = _f(row, "temp_c")
         if vib > 10.0:
-            findings.append({"seq": i, "kind": "high_vibration",
-                             "why": f"vibration={vib:.2f} mm/s > 10.0 limit",
-                             "contributors": [f"vibration_mm_s={vib:.2f}"]})
+            findings.append(
+                {
+                    "seq": i,
+                    "kind": "high_vibration",
+                    "why": f"vibration={vib:.2f} mm/s > 10.0 limit",
+                    "contributors": [f"vibration_mm_s={vib:.2f}"],
+                }
+            )
         if temp > 60.0 or temp < -40.0:
-            findings.append({"seq": i, "kind": "temp_out_of_bounds",
-                             "why": f"temp={temp:.2f} C outside [-40,60]",
-                             "contributors": [f"temp_c={temp:.2f}"]})
+            findings.append(
+                {
+                    "seq": i,
+                    "kind": "temp_out_of_bounds",
+                    "why": f"temp={temp:.2f} C outside [-40,60]",
+                    "contributors": [f"temp_c={temp:.2f}"],
+                }
+            )
         if state in ("SAFE", "FAULT"):
-            findings.append({"seq": i, "kind": "non_nominal_state",
-                             "why": f"sys_state={state}",
-                             "contributors": [f"sys_state={state}", f"faults={faults}"]})
+            findings.append(
+                {
+                    "seq": i,
+                    "kind": "non_nominal_state",
+                    "why": f"sys_state={state}",
+                    "contributors": [f"sys_state={state}", f"faults={faults}"],
+                }
+            )
 
         # Causal z-score sweep.
         for c in CHANNELS:
@@ -125,34 +147,49 @@ def analyse(rows: list[dict]) -> dict:
                     mean = statistics.fmean(window)
                     z = abs(v - mean) / sd
                     if z > Z_THRESHOLD:
-                        findings.append({
-                            "seq": i, "kind": f"zscore_{c}",
-                            "why": f"{c}={v:.4g} vs mean {mean:.4g} sd {sd:.4g} z={z:.1f}",
-                            "contributors": [f"{c}={v:.4g}", f"window_mean={mean:.4g}"],
-                        })
+                        findings.append(
+                            {
+                                "seq": i,
+                                "kind": f"zscore_{c}",
+                                "why": f"{c}={v:.4g} vs mean {mean:.4g} sd {sd:.4g} z={z:.1f}",
+                                "contributors": [f"{c}={v:.4g}", f"window_mean={mean:.4g}"],
+                            }
+                        )
             history[c].append(v)
 
         # Cross-channel coherence: GNSS loss must be accompanied by a
         # state change, otherwise the telemetry is internally inconsistent.
         if prev is not None:
-            if (_i(row, "satellites") == 0 and _i(prev, "satellites") > 0
-                    and state == "NOMINAL"):
-                findings.append({"seq": i, "kind": "incoherent_gnss_loss",
-                                 "why": "satellites dropped to 0 while state stayed NOMINAL",
-                                 "contributors": ["satellites=0", "sys_state=NOMINAL"]})
-            if (_f(row, "cpu_temp_c") - _f(prev, "cpu_temp_c") > 5.0
-                    and _f(row, "ram_used_pct") < 25.0):
-                findings.append({"seq": i, "kind": "incoherent_thermal_step",
-                                 "why": "CPU temperature step without reported load",
-                                 "contributors": [f"cpu_delta={_f(row,'cpu_temp_c') - _f(prev,'cpu_temp_c'):.2f}"]})
+            if _i(row, "satellites") == 0 and _i(prev, "satellites") > 0 and state == "NOMINAL":
+                findings.append(
+                    {
+                        "seq": i,
+                        "kind": "incoherent_gnss_loss",
+                        "why": "satellites dropped to 0 while state stayed NOMINAL",
+                        "contributors": ["satellites=0", "sys_state=NOMINAL"],
+                    }
+                )
+            if _f(row, "cpu_temp_c") - _f(prev, "cpu_temp_c") > 5.0 and _f(row, "ram_used_pct") < 25.0:
+                findings.append(
+                    {
+                        "seq": i,
+                        "kind": "incoherent_thermal_step",
+                        "why": "CPU temperature step without reported load",
+                        "contributors": [f"cpu_delta={_f(row, 'cpu_temp_c') - _f(prev, 'cpu_temp_c'):.2f}"],
+                    }
+                )
         prev = row
 
     drift = _drift(rows)
     maintenance = _predictive_maintenance(rows)
     return {
         "schema_version": SCHEMA_VERSION,
-        "model": {"id": MODEL_ID, "version": MODEL_VERSION,
-                  "kind": "deterministic heuristic", "backends_available": backends()},
+        "model": {
+            "id": MODEL_ID,
+            "version": MODEL_VERSION,
+            "kind": "deterministic heuristic",
+            "backends_available": backends(),
+        },
         "rows": len(rows),
         "state_counts": state_counts,
         "findings": findings[:200],
@@ -184,8 +221,12 @@ def _drift(rows: list[dict]) -> dict:
         shift = abs(statistics.fmean(second) - statistics.fmean(first)) / sd
         out[c] = round(shift, 4)
     worst = max(out.items(), key=lambda kv: kv[1]) if out else ("", 0.0)
-    return {"standardised_shift": out, "worst_channel": worst[0],
-            "worst_shift": worst[1], "status": "drift" if worst[1] > 2.0 else "stable"}
+    return {
+        "standardised_shift": out,
+        "worst_channel": worst[0],
+        "worst_shift": worst[1],
+        "status": "drift" if worst[1] > 2.0 else "stable",
+    }
 
 
 def _predictive_maintenance(rows: list[dict]) -> dict:
@@ -204,8 +245,7 @@ def _predictive_maintenance(rows: list[dict]) -> dict:
         denom = sum((x - mean_x) ** 2 for x in xs) or 1
         slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, batteries, strict=True)) / denom
 
-    degradation = min(1.0, 0.6 * fault_density + 0.6 * vib_burden
-                      + max(0.0, -slope * 1000.0))
+    degradation = min(1.0, 0.6 * fault_density + 0.6 * vib_burden + max(0.0, -slope * 1000.0))
     records_to_20pct = None
     if slope < -1e-9 and batteries:
         records_to_20pct = int(max(0.0, (batteries[-1] - 20.0) / abs(slope)))
@@ -233,6 +273,7 @@ def main(argv=None) -> int:
     ap.add_argument("--output", help="write JSON report here (default stdout)")
     args = ap.parse_args(argv)
     import csv
+
     with open(args.csv_path, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     report = analyse(rows)
@@ -241,10 +282,16 @@ def main(argv=None) -> int:
         os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
         with open(args.output, "w", encoding="utf-8") as fh:
             fh.write(text + "\n")
-        print(json.dumps({"findings": report["finding_count"],
-                          "drift": report["drift"].get("status"),
-                          "degradation": report["maintenance"]["degradation_score"],
-                          "backends": report["model"]["backends_available"]}))
+        print(
+            json.dumps(
+                {
+                    "findings": report["finding_count"],
+                    "drift": report["drift"].get("status"),
+                    "degradation": report["maintenance"]["degradation_score"],
+                    "backends": report["model"]["backends_available"],
+                }
+            )
+        )
     else:
         print(text)
     return 0

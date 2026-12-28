@@ -86,15 +86,8 @@ FROM toolchain AS build
 COPY --chown=vinograd:vinograd . .
 
 # Build and verify, then stage the offline review package (the same file set
-# .github/workflows/offline.yml and release.yml stage, plus LICENSE).
-RUN make && make test \
-    && package=/tmp/vinograd-offline \
-    && mkdir -p "$package/tools" "$package/examples" "$package/schemas" \
-    && cp Makefile LICENSE "$package/" \
-    && cp tools/vinograd_offline.py tools/vinograd_extras.py tools/report.py "$package/tools/" \
-    && cp -R tools/offline_review "$package/tools/" \
-    && cp -R examples/offline "$package/examples/" \
-    && cp schemas/telemetry.fields.json "$package/schemas/"
+# .github/workflows/offline.yml and release.yml stage, via make offline-package).
+RUN make && make test && make offline-package DEST=/tmp/vinograd-offline
 
 FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS runtime
 ENV LANG=C.UTF-8

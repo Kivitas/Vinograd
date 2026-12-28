@@ -1,4 +1,5 @@
 """Resume, 416-complete, stale-partial and truncation handling in osm_fetch.download."""
+
 import contextlib
 import hashlib
 import http.server

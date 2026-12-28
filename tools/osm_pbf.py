@@ -17,6 +17,7 @@ Scale note: the reader streams block by block and honours a bbox filter
 (see osm_ingest.py --bbox); osmium remains an optional fast path when
 installed.
 """
+
 from __future__ import annotations
 
 import math
@@ -66,18 +67,18 @@ def _fields(buf: bytes):
         elif wire == 1:
             if i + 8 > n:
                 raise PbfError("truncated fixed64")
-            value = buf[i:i + 8]
+            value = buf[i : i + 8]
             i += 8
         elif wire == 2:
             length, i = _varint(buf, i)
             if i + length > n:
                 raise PbfError("truncated length-delimited field")
-            value = buf[i:i + length]
+            value = buf[i : i + length]
             i += length
         elif wire == 5:
             if i + 4 > n:
                 raise PbfError("truncated fixed32")
-            value = buf[i:i + 4]
+            value = buf[i : i + 4]
             i += 4
         else:
             raise PbfError(f"unsupported wire type {wire}")
@@ -170,8 +171,7 @@ def _node_tags(keys: list[int], vals: list[int], table: list[str]) -> dict[str, 
     return tags
 
 
-def _decode_group(group: bytes, table: list[str], gran: int,
-                  lat_off: int, lon_off: int):
+def _decode_group(group: bytes, table: list[str], gran: int, lat_off: int, lon_off: int):
     for field, _wire, value in _fields(group):
         if field == 1:  # Node
             node_id = lat_raw = lon_raw = None
@@ -311,8 +311,7 @@ def _unpack_varints(buf: bytes, signed: bool, limit: int | None = None) -> list[
 _CONT = bytes(range(0x80, 256))
 
 
-def _dense_fast(value: bytes, table: list[str], gran: int, lat_off: int, lon_off: int,
-                name_idx: int | None, bbox):
+def _dense_fast(value: bytes, table: list[str], gran: int, lat_off: int, lon_off: int, name_idx: int | None, bbox):
     """DenseNodes -> (lat, lon, tags) for tagged nodes only.
 
     Cheap tests first: no keys_vals, or (when a key is required) none of the
@@ -328,11 +327,11 @@ def _dense_fast(value: bytes, table: list[str], gran: int, lat_off: int, lon_off
             kv = v2
     if not kv:
         return
-    n = len(lats_b.translate(None, _CONT))        # varints = bytes without the continuation bit
+    n = len(lats_b.translate(None, _CONT))  # varints = bytes without the continuation bit
     if len(lons_b.translate(None, _CONT)) != n:
         raise PbfError("dense nodes length mismatch")
-    chunks = kv.split(b"\x00")                      # canonical varints: a 0x00 byte is a node separator
-    if len(chunks) - 1 != n:                       # non-canonical encoder: use the safe slow path
+    chunks = kv.split(b"\x00")  # canonical varints: a 0x00 byte is a node separator
+    if len(chunks) - 1 != n:  # non-canonical encoder: use the safe slow path
         raise _NotCanonical()
     tagged = []
     last = -1
@@ -378,7 +377,7 @@ def _decode_blob_fast(blob: bytes, require_key: str | None, bbox) -> list:
     name_idx = None
     if require_key is not None:
         if require_key not in table:
-            return []            # no node in this whole block has the key
+            return []  # no node in this whole block has the key
         name_idx = table.index(require_key)
     gran, lat_off, lon_off = _block_meta(block)
     out = []
@@ -390,13 +389,15 @@ def _decode_blob_fast(blob: bytes, require_key: str | None, bbox) -> list:
                 except _NotCanonical:
                     for lat, lon, _id, tags in _decode_group(group, table, gran, lat_off, lon_off):
                         if (require_key is None or require_key in tags) and (
-                                bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])):
+                            bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])
+                        ):
                             out.append((lat, lon, tags))
                     break
             elif field == 1:  # plain (non-dense) nodes are rare: reference path
                 for lat, lon, _id, tags in _decode_group(group, table, gran, lat_off, lon_off):
                     if (require_key is None or require_key in tags) and (
-                            bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])):
+                        bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])
+                    ):
                         out.append((lat, lon, tags))
                 break
     return out
@@ -447,6 +448,7 @@ def iter_nodes(path: str, require_key: str | None = None, bbox=None, workers: in
     Results match iter_nodes_reference() for the same filters."""
     if workers is None:
         import os
+
         workers = max(1, min(4, os.cpu_count() or 1))
     jobs = ((blob, require_key, bbox) for blob in _iter_blobs(path))
     if workers <= 1:
@@ -455,6 +457,7 @@ def iter_nodes(path: str, require_key: str | None = None, bbox=None, workers: in
                 yield lat, lon, 0, tags
         return
     import multiprocessing
+
     ctx = multiprocessing.get_context("fork" if hasattr(__import__("os"), "fork") else "spawn")
     with ctx.Pool(workers) as pool:
         for res in pool.imap(_worker, jobs, chunksize=2):
@@ -466,12 +469,22 @@ def iter_nodes(path: str, require_key: str | None = None, bbox=None, workers: in
 _AEROWAY_KEEP = frozenset({"aerodrome", "runway", "helipad", "launchpad", "taxiway", "apron"})
 _NATURAL_KEEP = frozenset({"peak", "volcano", "saddle", "cliff", "ridge"})
 _MANMADE_KEEP = frozenset({"launch_pad", "tower", "mast", "chimney", "radar"})
-_FEATURE_KEYS = frozenset({
-    "aeroway", "natural", "man_made", "place", "amenity",
-    "building", "highway", "waterway", "ele", "height", "name",
-})
-_PRIORITY_ORDER = ("aeroway", "natural", "man_made", "place", "amenity",
-                   "building", "highway", "waterway")
+_FEATURE_KEYS = frozenset(
+    {
+        "aeroway",
+        "natural",
+        "man_made",
+        "place",
+        "amenity",
+        "building",
+        "highway",
+        "waterway",
+        "ele",
+        "height",
+        "name",
+    }
+)
+_PRIORITY_ORDER = ("aeroway", "natural", "man_made", "place", "amenity", "building", "highway", "waterway")
 _ELE_COMMA_RE = re.compile(r"(?<=\d),(?=\d{3}(?:\D|$))")
 _ELE_NUM_RE = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?)")
 _ELE_FEET_RE = re.compile(r"(?:\bft\b|\bfeet\b|['\u2032]$)", re.I)
@@ -579,8 +592,7 @@ def _decode_ways_blob(blob: bytes) -> list[tuple[str, str, str, float | None, tu
             for d in raw_refs:
                 acc += d
                 abs_refs.append(acc)
-            out.append((tags.get("name", ""), cls[0], cls[1],
-                        parse_ele_m(tags.get("ele")), tuple(abs_refs)))
+            out.append((tags.get("name", ""), cls[0], cls[1], parse_ele_m(tags.get("ele")), tuple(abs_refs)))
     return out
 
 
@@ -643,8 +655,7 @@ def _pass2_blob(blob: bytes) -> tuple[dict[int, tuple[float, float]], list]:
                             pairs = _unpack_varints(c, False)
                             if any(k in key_indices for k in pairs[0::2]):
                                 tagged.append((j, pairs))
-                    max_j = max(max(matched_j, default=-1),
-                                max((j for j, _ in tagged), default=-1))
+                    max_j = max(max(matched_j, default=-1), max((j for j, _ in tagged), default=-1))
                     if max_j < 0:
                         continue
                     lats = _unpack_varints(lats_b, True, max_j + 1)
@@ -656,8 +667,7 @@ def _pass2_blob(blob: bytes) -> tuple[dict[int, tuple[float, float]], list]:
                         la += lats[j]
                         lo += lons[j]
                         if j in want:
-                            pos[j] = (1e-9 * (lat_off + gran * la),
-                                      1e-9 * (lon_off + gran * lo))
+                            pos[j] = (1e-9 * (lat_off + gran * la), 1e-9 * (lon_off + gran * lo))
                     for j in matched_j:
                         coords[ids[j]] = pos[j]
                     for j, pairs in tagged:
@@ -670,17 +680,20 @@ def _pass2_blob(blob: bytes) -> tuple[dict[int, tuple[float, float]], list]:
                                 tags[table[k]] = table[v]
                         cls = classify_tags(tags)
                         if cls is not None:
-                            pois.append((lat, lon, tags.get("name", ""),
-                                         cls[0], cls[1], parse_ele_m(tags.get("ele")), 0.0))
+                            pois.append(
+                                (lat, lon, tags.get("name", ""), cls[0], cls[1], parse_ele_m(tags.get("ele")), 0.0)
+                            )
                 except _NotCanonical:
                     for lat, lon, nid, tags in _decode_group(group, table, gran, lat_off, lon_off):
                         if nid in needed:
                             coords[nid] = (lat, lon)
                         cls = classify_tags(tags)
                         if cls is not None and (
-                                bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])):
-                            pois.append((lat, lon, tags.get("name", ""),
-                                         cls[0], cls[1], parse_ele_m(tags.get("ele")), 0.0))
+                            bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])
+                        ):
+                            pois.append(
+                                (lat, lon, tags.get("name", ""), cls[0], cls[1], parse_ele_m(tags.get("ele")), 0.0)
+                            )
                     break
             elif field == 1:  # Plain Node
                 node_id = lat_raw = lon_raw = None
@@ -706,13 +719,13 @@ def _pass2_blob(blob: bytes) -> tuple[dict[int, tuple[float, float]], list]:
                 tags = _node_tags(keys, vals, table)
                 cls = classify_tags(tags)
                 if cls is not None and (bbox is None or (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3])):
-                    pois.append((lat, lon, tags.get("name", ""),
-                                 cls[0], cls[1], parse_ele_m(tags.get("ele")), 0.0))
+                    pois.append((lat, lon, tags.get("name", ""), cls[0], cls[1], parse_ele_m(tags.get("ele")), 0.0))
     return coords, pois
 
 
-def iter_features(path: str, bbox=None, include_ways: bool = True,
-                  max_way_refs: int = 500000, workers: int | None = None):
+def iter_features(
+    path: str, bbox=None, include_ways: bool = True, max_way_refs: int = 500000, workers: int | None = None
+):
     """Yield (lat, lon, name, kind, subtype, ele_m, radius_m) for map-worthy nodes & ways.
 
     Uses a bounded two-pass streaming scan:
@@ -733,6 +746,7 @@ def iter_features(path: str, bbox=None, include_ways: bool = True,
     needed_ids: set[int] = set()
 
     if include_ways:
+
         def collect_ways(way_list):
             for w in way_list:
                 if len(needed_ids) >= max_way_refs:
@@ -782,4 +796,3 @@ def iter_features(path: str, bbox=None, include_ways: bool = True,
             continue
         radius_m = max((haversine_m(clat, clon, p[0], p[1]) for p in pts), default=0.0)
         yield (clat, clon, name, kind, subtype, ele_m, round(radius_m, 2))
-

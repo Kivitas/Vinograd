@@ -1,4 +1,5 @@
 """Checks for the single-file offline review page build."""
+
 import os
 from pathlib import Path
 import re
@@ -38,7 +39,10 @@ class ViewerBuildTest(unittest.TestCase):
         committed = (REVIEW / "viewer.html").read_text(encoding="utf-8")
         result = subprocess.run(
             [NODE, str(ROOT / "tools" / "build_viewer.mjs")],
-            capture_output=True, text=True, timeout=120, check=False,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         built = (REVIEW / "viewer.html").read_text(encoding="utf-8")
@@ -55,12 +59,20 @@ class ViewerBuildTest(unittest.TestCase):
         env = dict(os.environ)
         result = subprocess.run(
             [NODE, str(ROOT / "tools" / "build_viewer.mjs"), "--test"],
-            capture_output=True, text=True, timeout=120, env=env, check=False,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=env,
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         run = subprocess.run(
             [NODE, "--test", str(ROOT / "build" / "viewer-unit.mjs")],
-            capture_output=True, text=True, timeout=120, env=env, check=False,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=env,
+            check=False,
         )
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertRegex(run.stdout, r"pass [1-9]")

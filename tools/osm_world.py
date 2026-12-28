@@ -17,6 +17,7 @@ is handled as an index problem:
 Bundled `scenarios/osm/world_overview.geojson` is a *simplified*
 continental outline for offline demos; detail comes from extracts.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -42,19 +43,21 @@ REGIONS = [
 # Tuple layout: 0 name, 1 min_lat, 2 min_lon, 3 max_lat, 4 max_lon,
 # 5 city_name, 6 city_lat, 7 city_lon.
 CITIES = {r[5]: (r[6], r[7]) for r in REGIONS}
-CITIES.update({
-    "New York": (40.7128, -74.0060),
-    "Los Angeles": (34.0522, -118.2437),
-    "Sao Paulo": (-23.5505, -46.6333),
-    "Paris": (48.8566, 2.3522),
-    "Berlin": (52.5200, 13.4050),
-    "Cairo": (30.0444, 31.2357),
-    "Lagos": (6.5244, 3.3792),
-    "Mumbai": (19.0760, 72.8777),
-    "Singapore": (1.3521, 103.8198),
-    "Perth": (-31.9505, 115.8605),
-    "Auckland": (-36.8485, 174.7633),
-})
+CITIES.update(
+    {
+        "New York": (40.7128, -74.0060),
+        "Los Angeles": (34.0522, -118.2437),
+        "Sao Paulo": (-23.5505, -46.6333),
+        "Paris": (48.8566, 2.3522),
+        "Berlin": (52.5200, 13.4050),
+        "Cairo": (30.0444, 31.2357),
+        "Lagos": (6.5244, 3.3792),
+        "Mumbai": (19.0760, 72.8777),
+        "Singapore": (1.3521, 103.8198),
+        "Perth": (-31.9505, 115.8605),
+        "Auckland": (-36.8485, 174.7633),
+    }
+)
 
 
 def latlon_to_tile(lat: float, lon: float, zoom: int) -> tuple[int, int]:
@@ -64,7 +67,7 @@ def latlon_to_tile(lat: float, lon: float, zoom: int) -> tuple[int, int]:
     if zoom < 0 or zoom > 22:
         raise ValueError("zoom must be 0..22")
     lat = max(-MAX_LAT, min(MAX_LAT, lat))
-    n = 2.0 ** zoom
+    n = 2.0**zoom
     x = int((lon + 180.0) / 360.0 * n)
     y = int((1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n)
     return (max(0, min(int(n) - 1, x)), max(0, min(int(n) - 1, y)))
@@ -72,7 +75,7 @@ def latlon_to_tile(lat: float, lon: float, zoom: int) -> tuple[int, int]:
 
 def tile_bounds(x: int, y: int, zoom: int) -> tuple[float, float, float, float]:
     """(min_lat, min_lon, max_lat, max_lon) covered by one XYZ tile."""
-    n = 2.0 ** zoom
+    n = 2.0**zoom
     lon_min = x / n * 360.0 - 180.0
     lon_max = (x + 1) / n * 360.0 - 180.0
     lat_max = math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * y / n))))
@@ -107,19 +110,32 @@ def main(argv: list[str]) -> int:
     if args.overview:
         data = load_overview()
         names = [f["properties"].get("name", "?") for f in data["features"]]
-        print(json.dumps({"features": len(names), "names": names,
-                          "note": "simplified overview; ingest real extracts for detail"}))
+        print(
+            json.dumps(
+                {"features": len(names), "names": names, "note": "simplified overview; ingest real extracts for detail"}
+            )
+        )
         return 0
     if args.point:
         lat_s, lon_s = args.point.split(",")
         lat, lon = float(lat_s), float(lon_s)
         x, y = latlon_to_tile(lat, lon, args.zoom)
-        print(json.dumps({
-            "lat": lat, "lon": lon, "region": region_for_point(lat, lon),
-            "tile": {"x": x, "y": y, "zoom": args.zoom,
-                     "bounds": [round(v, 6) for v in tile_bounds(x, y, args.zoom)]},
-            "world_tiles_at_zoom": int(2.0 ** args.zoom) ** 2,
-        }))
+        print(
+            json.dumps(
+                {
+                    "lat": lat,
+                    "lon": lon,
+                    "region": region_for_point(lat, lon),
+                    "tile": {
+                        "x": x,
+                        "y": y,
+                        "zoom": args.zoom,
+                        "bounds": [round(v, 6) for v in tile_bounds(x, y, args.zoom)],
+                    },
+                    "world_tiles_at_zoom": int(2.0**args.zoom) ** 2,
+                }
+            )
+        )
         return 0
     ap.print_help()
     return 2

@@ -33,10 +33,28 @@ if st is not None:
 
     # Pieces of hostile artifact paths. "out_dir", "out_file" and "inside" are links made by the test.
     path_parts = st.one_of(
-        st.sampled_from([
-            "..", ".", "", "sub", "data.csv", "out_dir", "out_file", "inside", "secret.csv", "bundle-evil",
-            "..\\", "..\\..\\secret.csv", "\\\\server\\share", "\\\\?\\C:", "//server/share", "C:", "~", "\x00",
-        ]),
+        st.sampled_from(
+            [
+                "..",
+                ".",
+                "",
+                "sub",
+                "data.csv",
+                "out_dir",
+                "out_file",
+                "inside",
+                "secret.csv",
+                "bundle-evil",
+                "..\\",
+                "..\\..\\secret.csv",
+                "\\\\server\\share",
+                "\\\\?\\C:",
+                "//server/share",
+                "C:",
+                "~",
+                "\x00",
+            ]
+        ),
         st.text(max_size=8),
     )
     artifact_paths = st.builds(

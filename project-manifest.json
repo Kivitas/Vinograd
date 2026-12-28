@@ -29,7 +29,7 @@
   "verification": {
     "unit": [
       "C HAL tests",
-      "240 Python tests",
+      "242 Python tests",
       "Rust #[test] suite (41 tests)"
     ],
     "self_tests": [

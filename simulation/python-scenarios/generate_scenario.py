@@ -6,6 +6,7 @@ load_scenario); keep the two in sync when adding fields. Fault windows
 are sequence-number based so a 100k-record benchmark and a 60-second
 demo can inject the same fault at the same record index.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -81,14 +82,11 @@ def _query_map_context(
         if dist_m <= 10000.0:
             if has_ele and ele_m is not None:
                 ele_within_10km.append(float(ele_m))
-            if kind_s in ("man_made", "building", "aeroway") and (
-                    best_obs_dist is None or dist_m < best_obs_dist):
+            if kind_s in ("man_made", "building", "aeroway") and (best_obs_dist is None or dist_m < best_obs_dist):
                 best_obs_dist = dist_m
 
     ground_ele = (
-        float(explicit_ele)
-        if explicit_ele is not None
-        else (best_ele_val if best_ele_val is not None else 0.0)
+        float(explicit_ele) if explicit_ele is not None else (best_ele_val if best_ele_val is not None else 0.0)
     )
     max_terrain = max([ground_ele, *ele_within_10km])
     nearest_obs_dist = round(best_obs_dist, 2) if best_obs_dist is not None else 0.0
@@ -99,8 +97,10 @@ def _interlock_flags(profile: str) -> dict:
     """Interlock policy flags for the engine. `full` is the only supported
     profile. `none` was removed in 4.0.0; interlocks cannot be disabled."""
     if profile == "none":
-        raise SystemExit("--interlocks none was removed in 4.0.0 and cannot be re-enabled; "
-                         "interlocks are always full (see docs/safety.md)")
+        raise SystemExit(
+            "--interlocks none was removed in 4.0.0 and cannot be re-enabled; "
+            "interlocks are always full (see docs/safety.md)"
+        )
     if profile != "full":
         raise SystemExit(f"unknown interlock profile {profile!r}; expected full")
     on = True
@@ -127,8 +127,8 @@ def build(args) -> dict:
 
     explicit_ele = getattr(args, "ground_elevation_m", None)
     map_db = getattr(args, "map_db", None)
-    ground_ele_m, max_terrain_ele_m, nearest_obs_dist_m, nearest_obs_height_m = (
-        _query_map_context(map_db, lat, lon, explicit_ele)
+    ground_ele_m, max_terrain_ele_m, nearest_obs_dist_m, nearest_obs_height_m = _query_map_context(
+        map_db, lat, lon, explicit_ele
     )
     raw_wind_speed = getattr(args, "wind_speed_mps", 0.0)
     wind_speed_mps = 0.0 if raw_wind_speed is None else float(raw_wind_speed)
@@ -196,14 +196,10 @@ def main(argv=None) -> int:
     ap.add_argument("--lon", type=float, default=-122.4194)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--altitude-m", type=float, default=120.0)
-    ap.add_argument("--map-db", default=None,
-                    help="optional SQLite OSM index for elevation/obstacle context")
-    ap.add_argument("--ground-elevation-m", type=float, default=None,
-                    help="override anchor ground elevation (m MSL)")
-    ap.add_argument("--wind-speed-mps", type=float, default=0.0,
-                    help="ambient wind speed (m/s)")
-    ap.add_argument("--wind-dir-deg", type=float, default=270.0,
-                    help="ambient wind direction (deg)")
+    ap.add_argument("--map-db", default=None, help="optional SQLite OSM index for elevation/obstacle context")
+    ap.add_argument("--ground-elevation-m", type=float, default=None, help="override anchor ground elevation (m MSL)")
+    ap.add_argument("--wind-speed-mps", type=float, default=0.0, help="ambient wind speed (m/s)")
+    ap.add_argument("--wind-dir-deg", type=float, default=270.0, help="ambient wind direction (deg)")
     ap.add_argument("--heading", type=float, default=90.0)
     ap.add_argument("--speed", type=float, default=15.0)
     ap.add_argument("--vertical-speed", type=float, default=0.0)
@@ -214,19 +210,20 @@ def main(argv=None) -> int:
     ap.add_argument("--hdop", type=float, default=0.8)
     ap.add_argument("--duration-s", type=float, default=60.0)
     ap.add_argument("--step-us", type=int, default=100000)
-    ap.add_argument("--accelerate", type=int, default=1,
-                    help="simulated seconds advanced per step (time acceleration)")
-    ap.add_argument("--load-pct", type=float, default=45.0,
-                    help="simulated compute load driving thermal/power model")
-    ap.add_argument("--recharge-watts", type=float, default=10.0,
-                    help="simulated power source offsetting consumption")
-    ap.add_argument("--guidance", action="store_true",
-                    help="enable the simulated flight computer (experiment)")
-    ap.add_argument("--allow-arming", action="store_true",
-                    help="legacy flag, kept for scripts; arming is governed by --interlocks")
-    ap.add_argument("--interlocks", choices=["full", "none"], default="full",
-                    help="full (only supported value): switch+health+geofence+over-g. "
-                         "none was removed in 4.0.0 and exits with a tombstone message")
+    ap.add_argument("--accelerate", type=int, default=1, help="simulated seconds advanced per step (time acceleration)")
+    ap.add_argument("--load-pct", type=float, default=45.0, help="simulated compute load driving thermal/power model")
+    ap.add_argument("--recharge-watts", type=float, default=10.0, help="simulated power source offsetting consumption")
+    ap.add_argument("--guidance", action="store_true", help="enable the simulated flight computer (experiment)")
+    ap.add_argument(
+        "--allow-arming", action="store_true", help="legacy flag, kept for scripts; arming is governed by --interlocks"
+    )
+    ap.add_argument(
+        "--interlocks",
+        choices=["full", "none"],
+        default="full",
+        help="full (only supported value): switch+health+geofence+over-g. "
+        "none was removed in 4.0.0 and exits with a tombstone message",
+    )
     ap.add_argument("--dry-mass-kg", type=float, default=18.0)
     ap.add_argument("--prop-mass-kg", type=float, default=6.0)
     ap.add_argument("--thrust-n", type=float, default=900.0)
@@ -246,8 +243,15 @@ def main(argv=None) -> int:
     with open(args.output, "w", encoding="utf-8") as fh:
         json.dump(scenario, fh, indent=2)
         fh.write("\n")
-    print(json.dumps({"wrote": args.output, "region": scenario["region"],
-                      "records": int(scenario["duration_s"] * 1e6) // args.step_us}))
+    print(
+        json.dumps(
+            {
+                "wrote": args.output,
+                "region": scenario["region"],
+                "records": int(scenario["duration_s"] * 1e6) // args.step_us,
+            }
+        )
+    )
     return 0
 
 

@@ -26,8 +26,14 @@ except ImportError:
 
 CORPUS = ROOT / "tests" / "fixtures" / "bundles"
 CSV = "timestamp_us,seq,altitude_m\n1000000,1,10\n2000000,2,11\n"
-MANIFEST = {"version": 1, "telemetry_schema": "4.0", "telemetry": "telemetry.csv",
-            "events": "events.json", "status": "status.json", "track": "track.geojson"}
+MANIFEST = {
+    "version": 1,
+    "telemetry_schema": "4.0",
+    "telemetry": "telemetry.csv",
+    "events": "events.json",
+    "status": "status.json",
+    "track": "track.geojson",
+}
 DROPPED = (
     (re.compile(r"Optional (\w+) artifact unreadable"), lambda m: (m[1],)),
     (re.compile(r"(events|status), entry (\d+):.*; skipped\."), lambda m: (m[1], int(m[2]))),
@@ -107,13 +113,15 @@ class Agreement(unittest.TestCase):
 
 
 def line(coordinates, stamps):
-    return {"type": "Feature", "properties": {"timestamps_us": stamps},
-            "geometry": {"type": "LineString", "coordinates": coordinates}}
+    return {
+        "type": "Feature",
+        "properties": {"timestamps_us": stamps},
+        "geometry": {"type": "LineString", "coordinates": coordinates},
+    }
 
 
 def point(coordinates, **properties):
-    return {"type": "Feature", "properties": properties,
-            "geometry": {"type": "Point", "coordinates": coordinates}}
+    return {"type": "Feature", "properties": properties, "geometry": {"type": "Point", "coordinates": coordinates}}
 
 
 def collection(*features):
@@ -134,22 +142,26 @@ class AlignmentTest(Agreement):
                 self.assert_agrees(source, json.loads(track.read_text()) if track.is_file() else None)
 
     def test_manifest_edges(self):
-        changes = [
-            {"version": value} for value in (1.0, "1", True, 2, None)
-        ] + [
-            {"telemetry_schema": value} for value in ("4", 4.0, "3.0", None)
-        ] + [
-            {"time_reference": value} for value in ("utc_epoch_us", "tai", None)
-        ] + [
-            {"telemetry": value} for value in (
-                "", "/etc/passwd", ".", "missing.csv", "../x.csv", "./telemetry.csv", 5, None, "a\x00b")
-        ] + [
-            {key: value} for key in ("title", "provenance", "track_attribution")
-            for value in ("x", " ", "\u00a0", "\x1c", "\ufeff", "", None, 3)
-        ] + [
-            {key: value} for key in ("events", "status", "track")
-            for value in (None, 5, "", ".", "missing.json", "../x", "/x", "telemetry.csv")
-        ] + [{"unknown": float("nan")}]
+        changes = (
+            [{"version": value} for value in (1.0, "1", True, 2, None)]
+            + [{"telemetry_schema": value} for value in ("4", 4.0, "3.0", None)]
+            + [{"time_reference": value} for value in ("utc_epoch_us", "tai", None)]
+            + [
+                {"telemetry": value}
+                for value in ("", "/etc/passwd", ".", "missing.csv", "../x.csv", "./telemetry.csv", 5, None, "a\x00b")
+            ]
+            + [
+                {key: value}
+                for key in ("title", "provenance", "track_attribution")
+                for value in ("x", " ", "\u00a0", "\x1c", "\ufeff", "", None, 3)
+            ]
+            + [
+                {key: value}
+                for key in ("events", "status", "track")
+                for value in (None, 5, "", ".", "missing.json", "../x", "/x", "telemetry.csv")
+            ]
+            + [{"unknown": float("nan")}]
+        )
         for change in changes:
             with self.subTest(change=change):
                 self.check_case(manifest={**MANIFEST, **change})
@@ -162,11 +174,24 @@ class AlignmentTest(Agreement):
 
     def test_csv_edges(self):
         cases = [
-            "", "timestamp_us\n", "seq\n1\n", "timestamp_us,timestamp_us\n1,1\n", "\ufefftimestamp_us\n1\n",
-            "timestamp_us\n1\n1\n", "timestamp_us\n2\n1\n", "timestamp_us\n-1\n", "timestamp_us\n1.0\n",
-            "timestamp_us\n 1\n", "timestamp_us\n\u0661\n", f"timestamp_us\n{2**64 - 1}\n",
-            f"timestamp_us\n{2**64}\n", "timestamp_us,seq\n1,\n", "timestamp_us,seq\n1,x\n",
-            "timestamp_us,a\n1\n", "timestamp_us,a\n1,2,3\n", 'timestamp_us,a\n1,"2\n',
+            "",
+            "timestamp_us\n",
+            "seq\n1\n",
+            "timestamp_us,timestamp_us\n1,1\n",
+            "\ufefftimestamp_us\n1\n",
+            "timestamp_us\n1\n1\n",
+            "timestamp_us\n2\n1\n",
+            "timestamp_us\n-1\n",
+            "timestamp_us\n1.0\n",
+            "timestamp_us\n 1\n",
+            "timestamp_us\n\u0661\n",
+            f"timestamp_us\n{2**64 - 1}\n",
+            f"timestamp_us\n{2**64}\n",
+            "timestamp_us,seq\n1,\n",
+            "timestamp_us,seq\n1,x\n",
+            "timestamp_us,a\n1\n",
+            "timestamp_us,a\n1,2,3\n",
+            'timestamp_us,a\n1,"2\n',
             "timestamp_us,altitude_m\n1,nonsense\n",
         ]
         for telemetry in cases:
@@ -174,24 +199,86 @@ class AlignmentTest(Agreement):
                 self.check_case(telemetry=telemetry)
 
     def test_event_and_status_edges(self):
-        stamps = [0, -0.0, -1, 5.0, 5.5, True, None, "7", "007", "7\n", " 7", "+7", "\u0667", "", 2**64 - 1,
-                  2**64, str(2**64 - 1), str(2**64), "0" * 30 + "1", float("nan"), float("inf"), [], {}]
+        stamps = [
+            0,
+            -0.0,
+            -1,
+            5.0,
+            5.5,
+            True,
+            None,
+            "7",
+            "007",
+            "7\n",
+            " 7",
+            "+7",
+            "\u0667",
+            "",
+            2**64 - 1,
+            2**64,
+            str(2**64 - 1),
+            str(2**64),
+            "0" * 30 + "1",
+            float("nan"),
+            float("inf"),
+            [],
+            {},
+        ]
         events = [{"timestamp_us": stamp, "label": "x"} for stamp in stamps]
         events += [{"timestamp_us": 1, "label": label} for label in ("", " ", "\t\n", 3, None)]
         events += [{"label": "x"}, {"timestamp_us": 1}, [], None, "x", {"timestamp_us": 1, "label": "x", "z": 1}]
         self.check_case(events=events)
         ok = {"timestamp_us": 1, "source": "a", "status": "b"}
-        status = [ok, {**ok, "note": ""}, {**ok, "note": None}, {**ok, "note": 1}, {**ok, "source": " "},
-                  {**ok, "status": 1}, {k: v for k, v in ok.items() if k != "source"}]
+        status = [
+            ok,
+            {**ok, "note": ""},
+            {**ok, "note": None},
+            {**ok, "note": 1},
+            {**ok, "source": " "},
+            {**ok, "status": 1},
+            {k: v for k, v in ok.items() if k != "source"},
+        ]
         self.check_case(status=status)
         for raw in ({}, "null", "[", "\ufeff[]"):
             with self.subTest(raw=raw):
                 self.check_case(events=raw, status=raw)
 
     def test_track_position_edges(self):
-        values = [0, 1.5, 180, 180.5, -181, 90, 90.5, "1.5", " 2 ", "1_0", "1__0", "_1", "1.", ".5", ".",
-                  "1e1", "1e999", "nan", "inf", "0x10", "1,5", "\u0661", "", "181", "-91", True, None, [], {},
-                  float("nan"), float("-inf"), 10**400, 10**20]
+        values = [
+            0,
+            1.5,
+            180,
+            180.5,
+            -181,
+            90,
+            90.5,
+            "1.5",
+            " 2 ",
+            "1_0",
+            "1__0",
+            "_1",
+            "1.",
+            ".5",
+            ".",
+            "1e1",
+            "1e999",
+            "nan",
+            "inf",
+            "0x10",
+            "1,5",
+            "\u0661",
+            "",
+            "181",
+            "-91",
+            True,
+            None,
+            [],
+            {},
+            float("nan"),
+            float("-inf"),
+            10**400,
+            10**20,
+        ]
         for axis in range(3):
             for value in values:
                 with self.subTest(axis=axis, value=str(value)[:20]):
@@ -204,35 +291,67 @@ class AlignmentTest(Agreement):
     def test_track_structure_edges(self):
         good = [1, 2]
         features = [
-            None, [], {}, {"type": "Feature"}, {**line([good], [1]), "type": "feature"},
+            None,
+            [],
+            {},
+            {"type": "Feature"},
+            {**line([good], [1]), "type": "feature"},
             {**line([good], [1]), "geometry": None},
             {**line([good], [1]), "geometry": {"type": "Polygon", "coordinates": []}},
-            line([good], [1, 2]), line([good, good], [1]), line([], []), line(None, []), line([good], None),
-            line([good], "1"), line([good, good, good], [2, 2, 3]), line([good, good, good, good], [3, 2, 1, 4]),
-            line([good, [999, 0], good], [5, 6, 4]), line([good, good], ["x", 1]),
-            point(good), point(good, timestamp_us=1), point(good, timestamp_us="x"), point(None, timestamp_us=1),
-            point(good, timestamps_us=[1]), point(good, timestamps_us=[]), point(good, timestamps_us=[1, 2]),
-            point(good, timestamps_us=None, timestamp_us=1), point(good, timestamps_us=None),
-            point(good, timestamps_us=[1], timestamp_us="ignored"), point(good, timestamps_us=5, timestamp_us=1),
+            line([good], [1, 2]),
+            line([good, good], [1]),
+            line([], []),
+            line(None, []),
+            line([good], None),
+            line([good], "1"),
+            line([good, good, good], [2, 2, 3]),
+            line([good, good, good, good], [3, 2, 1, 4]),
+            line([good, [999, 0], good], [5, 6, 4]),
+            line([good, good], ["x", 1]),
+            point(good),
+            point(good, timestamp_us=1),
+            point(good, timestamp_us="x"),
+            point(None, timestamp_us=1),
+            point(good, timestamps_us=[1]),
+            point(good, timestamps_us=[]),
+            point(good, timestamps_us=[1, 2]),
+            point(good, timestamps_us=None, timestamp_us=1),
+            point(good, timestamps_us=None),
+            point(good, timestamps_us=[1], timestamp_us="ignored"),
+            point(good, timestamps_us=5, timestamp_us=1),
         ]
         features += [{**line([], []), "properties": value} for value in (None, {}, [], 0, "", False, 5, "x")]
         features += [{**point(good), "properties": value} for value in (None, [], 0, "x", float("nan"))]
         for feature in features:
             with self.subTest(feature=feature):
                 self.check_case(track=collection(feature, line([good], [1])))
-        for raw in ([], {}, {"type": "FeatureCollection"}, {"type": "FeatureCollection", "features": {}},
-                    {"type": "x", "features": []}, "null", "{"):
+        for raw in (
+            [],
+            {},
+            {"type": "FeatureCollection"},
+            {"type": "FeatureCollection", "features": {}},
+            {"type": "x", "features": []},
+            "null",
+            "{",
+        ):
             with self.subTest(raw=raw):
                 self.check_case(track=raw)
 
 
 if st is not None:
     scalars = st.one_of(
-        st.none(), st.booleans(), st.integers(-200, 200), st.floats(), st.text(max_size=4),
+        st.none(),
+        st.booleans(),
+        st.integers(-200, 200),
+        st.floats(),
+        st.text(max_size=4),
         st.sampled_from([2**64 - 1, 2**64, "1", "01", "1.5", " 2", "nan", "1e999", "Point", "LineString", "Feature"]),
     )
-    values = st.recursive(scalars, lambda inner: st.lists(inner, max_size=3)
-                          | st.dictionaries(st.text(max_size=3), inner, max_size=2), max_leaves=6)
+    values = st.recursive(
+        scalars,
+        lambda inner: st.lists(inner, max_size=3) | st.dictionaries(st.text(max_size=3), inner, max_size=2),
+        max_leaves=6,
+    )
 
     def record(**fields):
         return st.one_of(values, st.fixed_dictionaries({}, optional=fields))
@@ -242,8 +361,10 @@ if st is not None:
     stamp_lists = st.one_of(loose, st.lists(loose, max_size=4))
     features = record(
         type=st.sampled_from(["Feature", "x"]),
-        geometry=record(type=st.sampled_from(["Point", "LineString", "x"]),
-                        coordinates=st.one_of(positions, st.lists(positions, max_size=4))),
+        geometry=record(
+            type=st.sampled_from(["Point", "LineString", "x"]),
+            coordinates=st.one_of(positions, st.lists(positions, max_size=4)),
+        ),
         properties=record(timestamps_us=stamp_lists, timestamp_us=loose),
     )
 
@@ -264,8 +385,13 @@ class ValidatorKeywordTest(unittest.TestCase):
 
     def test_type(self):
         for name, good, bad in (
-            ("object", {}, []), ("array", [], {}), ("string", "", 1), ("boolean", False, 0), ("null", None, 0),
-            ("integer", 1.0, True), ("number", 1.5, float("nan")),
+            ("object", {}, []),
+            ("array", [], {}),
+            ("string", "", 1),
+            ("boolean", False, 0),
+            ("null", None, 0),
+            ("integer", 1.0, True),
+            ("number", 1.5, float("nan")),
         ):
             with self.subTest(type=name):
                 self.assert_pointers(good, {"type": name})
@@ -354,8 +480,9 @@ class SchemaStructureTest(unittest.TestCase):
 
     def test_schemas_are_draft_2020_12_using_supported_keywords(self):
         paths = sorted(validator.SCHEMA_DIR.glob("*.json"))
-        self.assertEqual([p.name for p in paths], [
-            f"{name}.schema.json" for name in ("events", "manifest", "status", "track")])
+        self.assertEqual(
+            [p.name for p in paths], [f"{name}.schema.json" for name in ("events", "manifest", "status", "track")]
+        )
         ids = set()
         for path in paths:
             with self.subTest(schema=path.name):
@@ -365,8 +492,10 @@ class SchemaStructureTest(unittest.TestCase):
                 for node in self.subschemas(schema):
                     self.assertLessEqual(set(node), validator.KEYWORDS)
                     types = node.get("type", [])
-                    self.assertLessEqual(set([types] if isinstance(types, str) else types),
-                                         {"object", "array", "string", "integer", "number", "boolean", "null"})
+                    self.assertLessEqual(
+                        set([types] if isinstance(types, str) else types),
+                        {"object", "array", "string", "integer", "number", "boolean", "null"},
+                    )
                     if "pattern" in node:
                         re.compile(node["pattern"])
                     if "$ref" in node:

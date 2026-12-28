@@ -1,5 +1,6 @@
 """Python unit tests: OSM maths, scenario generation, validation,
 analytics, and report generation (CSV/Markdown/PDF structure)."""
+
 import os
 import sys
 import tempfile
@@ -11,10 +12,10 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, os.path.join(ROOT, "ai"))
 sys.path.insert(0, os.path.join(ROOT, "simulation", "python-scenarios"))
 
-import anomaly            # noqa: E402
-import osm_world          # noqa: E402
-import record_sqlite      # noqa: E402
-import report             # noqa: E402
+import anomaly  # noqa: E402
+import osm_world  # noqa: E402
+import record_sqlite  # noqa: E402
+import report  # noqa: E402
 from generate_scenario import build  # noqa: E402
 from generated_fields import COLUMNS, FLOAT_BOUNDS, INT_BOUNDS, SCHEMA_VERSION  # noqa: E402
 
@@ -23,18 +24,36 @@ IDENTITY = {name: "1" for name in COLUMNS}
 
 def make_row(**over):
     row = dict(IDENTITY)
-    row.update({
-        "timestamp_us": "1000", "seq": "0",
-        "lat_deg": "37.0", "lon_deg": "-122.0", "altitude_m": "100",
-        "gnss_hdop": "1.0", "satellites": "10",
-        "accel_x": "0.0", "accel_y": "0.0", "accel_z": "9.8",
-        "gyro_x": "0.0", "gyro_y": "0.0", "gyro_z": "0.0",
-        "mag_x": "0.4", "mag_y": "0.0", "mag_z": "0.9",
-        "temp_c": "20.0", "pressure_hpa": "1010.0", "humidity_pct": "40.0",
-        "vibration_mm_s": "1.5", "battery_pct": "95.0", "bus_voltage_v": "27.8",
-        "cpu_temp_c": "45.0", "ram_used_pct": "30.0",
-        "sys_state": "1", "faults": "0",
-    })
+    row.update(
+        {
+            "timestamp_us": "1000",
+            "seq": "0",
+            "lat_deg": "37.0",
+            "lon_deg": "-122.0",
+            "altitude_m": "100",
+            "gnss_hdop": "1.0",
+            "satellites": "10",
+            "accel_x": "0.0",
+            "accel_y": "0.0",
+            "accel_z": "9.8",
+            "gyro_x": "0.0",
+            "gyro_y": "0.0",
+            "gyro_z": "0.0",
+            "mag_x": "0.4",
+            "mag_y": "0.0",
+            "mag_z": "0.9",
+            "temp_c": "20.0",
+            "pressure_hpa": "1010.0",
+            "humidity_pct": "40.0",
+            "vibration_mm_s": "1.5",
+            "battery_pct": "95.0",
+            "bus_voltage_v": "27.8",
+            "cpu_temp_c": "45.0",
+            "ram_used_pct": "30.0",
+            "sys_state": "1",
+            "faults": "0",
+        }
+    )
     row.update(over)
     return row
 
@@ -137,6 +156,7 @@ class TestAnomaly(unittest.TestCase):
 class TestReport(unittest.TestCase):
     def _write_csv(self, path, rows):
         import csv
+
         with open(path, "w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=COLUMNS)
             writer.writeheader()
@@ -162,12 +182,29 @@ class TestReport(unittest.TestCase):
 class TestScenarioBuild(unittest.TestCase):
     def test_city_anchor_and_region(self):
         args = types.SimpleNamespace(
-            city="Tokyo", lat=0.0, lon=0.0, seed=7, altitude_m=100.0,
-            heading=0.0, speed=10.0, vertical_speed=0.0, turn_rate=0.0,
-            temp_c=15.0, humidity=50.0, satellites=9, hdop=1.0,
-            duration_s=10.0, step_us=100000, fault_mask=0,
-            fault_start=-1, fault_end=-1, name=None,
-            accelerate=1, load_pct=45.0, recharge_watts=10.0)
+            city="Tokyo",
+            lat=0.0,
+            lon=0.0,
+            seed=7,
+            altitude_m=100.0,
+            heading=0.0,
+            speed=10.0,
+            vertical_speed=0.0,
+            turn_rate=0.0,
+            temp_c=15.0,
+            humidity=50.0,
+            satellites=9,
+            hdop=1.0,
+            duration_s=10.0,
+            step_us=100000,
+            fault_mask=0,
+            fault_start=-1,
+            fault_end=-1,
+            name=None,
+            accelerate=1,
+            load_pct=45.0,
+            recharge_watts=10.0,
+        )
         scenario = build(args)
         self.assertEqual(scenario["region"], "Asia")
         self.assertAlmostEqual(scenario["start_lat_deg"], 35.6762)

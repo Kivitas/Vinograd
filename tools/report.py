@@ -12,6 +12,7 @@ This module also holds the schema of the offline export's ``report.json``
 The schema lives in code so that a packaged copy of the tools, which may not
 carry the whole ``schemas`` directory, still validates every export.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,8 +27,7 @@ from typing import Any
 
 
 def _object(properties: dict[str, Any]) -> dict[str, Any]:
-    return {"type": "object", "additionalProperties": False, "required": sorted(properties),
-            "properties": properties}
+    return {"type": "object", "additionalProperties": False, "required": sorted(properties), "properties": properties}
 
 
 _TEXT: dict[str, Any] = {"type": "string"}
@@ -40,46 +40,93 @@ _UNAVAILABLE: dict[str, Any] = {"type": "null"}
 REPORT_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Vinograd offline report",
-    **_object({
-        "report_version": {"const": 1},
-        "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "generated": _object({
-            "utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
-            "basis": {"enum": ["source_date_epoch", "content_hash"]},
-        }),
-        "title": _TEXT,
-        "provenance": _TEXT,
-        "telemetry_schema": _TEXT,
-        "bundle_version": {"type": ["integer", "null"]},
-        "origin_us": _UINT_TEXT,
-        "window": _object({"start_s": _NUMBER, "end_s": _NUMBER, "duration_s": _NUMBER}),
-        "records": _COUNT,
-        "vertical_speed_unit": {"enum": ["m/s", "km/h"]},
-        "ground_speed": _UNAVAILABLE,
-        "airspeed": _UNAVAILABLE,
-        "fuel_quantity": _UNAVAILABLE,
-        "artifacts": _object({name: _TEXT for name in ("telemetry", "events", "status", "track")}),
-        "channels": {"type": "array", "items": _object({
-            "key": _TEXT, "metric": _TEXT, "unit": _TEXT, "valid": _COUNT, "missing": _COUNT,
-            "min": _OPTIONAL_NUMBER, "min_time_s": _OPTIONAL_NUMBER,
-            "max": _OPTIONAL_NUMBER, "max_time_s": _OPTIONAL_NUMBER, "mean": _OPTIONAL_NUMBER,
-        })},
-        "events": {"type": "array", "items": _object({
-            "time_s": _NUMBER, "timestamp_us": _UINT_TEXT, "label": _TEXT,
-        })},
-        "status": {"type": ["array", "null"], "items": _object({
-            "time_s": _NUMBER, "timestamp_us": _UINT_TEXT, "source": _TEXT, "status": _TEXT, "note": _TEXT,
-        })},
-        "warnings": {"type": "array", "items": _TEXT},
-    }),
+    **_object(
+        {
+            "report_version": {"const": 1},
+            "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "generated": _object(
+                {
+                    "utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+                    "basis": {"enum": ["source_date_epoch", "content_hash"]},
+                }
+            ),
+            "title": _TEXT,
+            "provenance": _TEXT,
+            "telemetry_schema": _TEXT,
+            "bundle_version": {"type": ["integer", "null"]},
+            "origin_us": _UINT_TEXT,
+            "window": _object({"start_s": _NUMBER, "end_s": _NUMBER, "duration_s": _NUMBER}),
+            "records": _COUNT,
+            "vertical_speed_unit": {"enum": ["m/s", "km/h"]},
+            "ground_speed": _UNAVAILABLE,
+            "airspeed": _UNAVAILABLE,
+            "fuel_quantity": _UNAVAILABLE,
+            "artifacts": _object({name: _TEXT for name in ("telemetry", "events", "status", "track")}),
+            "channels": {
+                "type": "array",
+                "items": _object(
+                    {
+                        "key": _TEXT,
+                        "metric": _TEXT,
+                        "unit": _TEXT,
+                        "valid": _COUNT,
+                        "missing": _COUNT,
+                        "min": _OPTIONAL_NUMBER,
+                        "min_time_s": _OPTIONAL_NUMBER,
+                        "max": _OPTIONAL_NUMBER,
+                        "max_time_s": _OPTIONAL_NUMBER,
+                        "mean": _OPTIONAL_NUMBER,
+                    }
+                ),
+            },
+            "events": {
+                "type": "array",
+                "items": _object(
+                    {
+                        "time_s": _NUMBER,
+                        "timestamp_us": _UINT_TEXT,
+                        "label": _TEXT,
+                    }
+                ),
+            },
+            "status": {
+                "type": ["array", "null"],
+                "items": _object(
+                    {
+                        "time_s": _NUMBER,
+                        "timestamp_us": _UINT_TEXT,
+                        "source": _TEXT,
+                        "status": _TEXT,
+                        "note": _TEXT,
+                    }
+                ),
+            },
+            "warnings": {"type": "array", "items": _TEXT},
+        }
+    ),
 }
 
 _JSON_TYPES: dict[str, tuple[type, ...]] = {
-    "object": (dict,), "array": (list,), "string": (str,), "integer": (int,),
-    "number": (int, float), "null": (type(None),),
+    "object": (dict,),
+    "array": (list,),
+    "string": (str,),
+    "integer": (int,),
+    "number": (int, float),
+    "null": (type(None),),
 }
-_KEYWORDS = {"$schema", "title", "type", "const", "enum", "pattern", "minimum", "required",
-             "properties", "additionalProperties", "items"}
+_KEYWORDS = {
+    "$schema",
+    "title",
+    "type",
+    "const",
+    "enum",
+    "pattern",
+    "minimum",
+    "required",
+    "properties",
+    "additionalProperties",
+    "items",
+}
 
 
 def validate_schema(value: object, schema: dict[str, Any], where: str = "report") -> None:
@@ -122,6 +169,7 @@ def validate_schema(value: object, schema: dict[str, Any], where: str = "report"
 
 def summary_rows(csv_path: str) -> list[dict[str, Any]]:
     import statistics
+
     with open(csv_path, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     if not rows:
@@ -144,17 +192,24 @@ def summary_rows(csv_path: str) -> list[dict[str, Any]]:
         return (min(v), max(v), statistics.fmean(v))
 
     table = []
-    for name in ("lat_deg", "lon_deg", "altitude_m", "temp_c", "pressure_hpa",
-                 "humidity_pct", "vibration_mm_s", "battery_pct",
-                 "bus_voltage_v", "cpu_temp_c", "ram_used_pct"):
+    for name in (
+        "lat_deg",
+        "lon_deg",
+        "altitude_m",
+        "temp_c",
+        "pressure_hpa",
+        "humidity_pct",
+        "vibration_mm_s",
+        "battery_pct",
+        "bus_voltage_v",
+        "cpu_temp_c",
+        "ram_used_pct",
+    ):
         lo, hi, mean = stat(name)
-        table.append({"metric": name, "min": round(lo, 4),
-                      "max": round(hi, 4), "mean": round(mean, 4)})
+        table.append({"metric": name, "min": round(lo, 4), "max": round(hi, 4), "mean": round(mean, 4)})
     fault_rows = sum(1 for r in rows if r.get("faults", "0") not in ("0", ""))
-    table.append({"metric": "records", "min": len(rows), "max": len(rows),
-                  "mean": len(rows)})
-    table.append({"metric": "fault_rows", "min": fault_rows, "max": fault_rows,
-                  "mean": fault_rows})
+    table.append({"metric": "records", "min": len(rows), "max": len(rows), "mean": len(rows)})
+    table.append({"metric": "fault_rows", "min": fault_rows, "max": fault_rows, "mean": fault_rows})
     return table
 
 
@@ -165,19 +220,27 @@ def write_csv_report(table: list[dict[str, Any]], path: str) -> None:
         w.writerows(table)
 
 
-def write_markdown(table: list[dict[str, Any]], analysis: dict[str, Any] | None, path: str,
-                   title: str) -> None:
-    lines = [f"# {title}", "",
-             "Simulated aerospace telemetry demonstrator - ground-based only.", "",
-             "| metric | min | max | mean |", "|---|---|---|---|"]
+def write_markdown(table: list[dict[str, Any]], analysis: dict[str, Any] | None, path: str, title: str) -> None:
+    lines = [
+        f"# {title}",
+        "",
+        "Simulated aerospace telemetry demonstrator - ground-based only.",
+        "",
+        "| metric | min | max | mean |",
+        "|---|---|---|---|",
+    ]
     for r in table:
         lines.append(f"| {r['metric']} | {r['min']} | {r['max']} | {r['mean']} |")
     if analysis:
-        lines += ["", "## Analytics", "",
-                  f"- findings: {analysis.get('finding_count', 0)}",
-                  f"- drift: {analysis.get('drift', {}).get('status', 'n/a')}",
-                  f"- degradation (heuristic): {analysis.get('maintenance', {}).get('degradation_score', 'n/a')}",
-                  f"- advice: {analysis.get('maintenance', {}).get('advice', 'n/a')}"]
+        lines += [
+            "",
+            "## Analytics",
+            "",
+            f"- findings: {analysis.get('finding_count', 0)}",
+            f"- drift: {analysis.get('drift', {}).get('status', 'n/a')}",
+            f"- degradation (heuristic): {analysis.get('maintenance', {}).get('degradation_score', 'n/a')}",
+            f"- advice: {analysis.get('maintenance', {}).get('advice', 'n/a')}",
+        ]
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -186,19 +249,21 @@ def _pdf_escape(text: str) -> str:
     return text.replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)")
 
 
-def write_pdf_report(table: list[dict[str, Any]], analysis: dict[str, Any] | None, path: str,
-                     title: str) -> None:
+def write_pdf_report(table: list[dict[str, Any]], analysis: dict[str, Any] | None, path: str, title: str) -> None:
     """Write a minimal multi-section PDF and verify its xref offsets."""
     lines: list[str] = [title, ""]
     lines += ["metric                  min            max           mean"]
     for r in table:
         lines.append(f"{r['metric']:<22}{r['min']:>12}{r['max']:>15}{r['mean']:>15}")
     if analysis:
-        lines += ["", "ANALYTICS",
-                  f"findings: {analysis.get('finding_count', 0)}",
-                  f"drift: {analysis.get('drift', {}).get('status', 'n/a')}",
-                  f"degradation: {analysis.get('maintenance', {}).get('degradation_score', 'n/a')}",
-                  f"advice: {analysis.get('maintenance', {}).get('advice', 'n/a')}"]
+        lines += [
+            "",
+            "ANALYTICS",
+            f"findings: {analysis.get('finding_count', 0)}",
+            f"drift: {analysis.get('drift', {}).get('status', 'n/a')}",
+            f"degradation: {analysis.get('maintenance', {}).get('degradation_score', 'n/a')}",
+            f"advice: {analysis.get('maintenance', {}).get('advice', 'n/a')}",
+        ]
     write_pdf_lines(lines, path)
 
 
@@ -210,7 +275,7 @@ def write_pdf_lines(lines: list[str], path: str | os.PathLike[str], date: dateti
     from the date and the page objects. Without it the file has none of the three.
     """
     # Split into pages of 48 lines; text content uses BT/ET with TL/Td.
-    pages = [lines[i:i + 48] for i in range(0, len(lines), 48)] or [["(empty)"]]
+    pages = [lines[i : i + 48] for i in range(0, len(lines), 48)] or [["(empty)"]]
 
     objects: list[bytes] = []
     # 1: Catalog, 2: Pages, then per page: page object + content object.
@@ -231,9 +296,9 @@ def write_pdf_lines(lines: list[str], path: str | os.PathLike[str], date: dateti
         objects.append(
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
             f"/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 "
-            f"/BaseFont /Helvetica >> >> >> /Contents {content_num} 0 R >>".encode())
-        objects.append(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n"
-                       + stream + b"\nendstream")
+            f"/BaseFont /Helvetica >> >> >> /Contents {content_num} 0 R >>".encode()
+        )
+        objects.append(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream")
 
     identifier = ""
     info = ""
@@ -255,8 +320,9 @@ def write_pdf_lines(lines: list[str], path: str | os.PathLike[str], date: dateti
     out += b"0000000000 65535 f \n"
     for off in offsets:
         out += f"{off:010d} 00000 n \n".encode()
-    out += (f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R{info}{identifier} >>\n"
-            f"startxref\n{xref_at}\n%%EOF\n").encode()
+    out += (
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R{info}{identifier} >>\nstartxref\n{xref_at}\n%%EOF\n"
+    ).encode()
 
     # Mechanical verification: re-read the xref and confirm each offset
     # actually points at the "<n> 0 obj" header it claims.
@@ -265,11 +331,11 @@ def write_pdf_lines(lines: list[str], path: str | os.PathLike[str], date: dateti
         raise RuntimeError("pdf header or trailer missing")
     xref_pos = int(text.rsplit(b"startxref\n", 1)[1].split(b"\n", 1)[0])
     xref_block = text[xref_pos:].split(b"\n")
-    entries = xref_block[3:3 + len(objects)]
+    entries = xref_block[3 : 3 + len(objects)]
     for idx, entry in enumerate(entries, start=1):
         offset = int(entry.split(b" ")[0])
         expected = f"{idx} 0 obj".encode()
-        if not text[offset:offset + len(expected)] == expected:
+        if not text[offset : offset + len(expected)] == expected:
             raise RuntimeError(f"pdf xref offset mismatch at object {idx}")
 
     with open(path, "wb") as fh:
@@ -297,8 +363,7 @@ def main(argv: list[str] | None = None) -> int:
     write_csv_report(table, csv_path)
     write_markdown(table, analysis, md_path, args.title)
     write_pdf_report(table, analysis, pdf_path, args.title)
-    print(json.dumps({"csv": csv_path, "markdown": md_path, "pdf": pdf_path,
-                      "metrics": len(table)}))
+    print(json.dumps({"csv": csv_path, "markdown": md_path, "pdf": pdf_path, "metrics": len(table)}))
     return 0
 
 

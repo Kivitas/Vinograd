@@ -6,6 +6,7 @@ Cargo.lock, go.mod, pyproject.toml). C and C++ have no lockfile, so their
 sources are listed file by file with a SHA-256. Docker base images are read
 from the Dockerfile's digest-pinned FROM lines. Output: sbom.cdx.json.
 """
+
 from __future__ import annotations
 
 import base64
@@ -23,9 +24,11 @@ NPM_LOCKS = (
 )
 C_DIRS = ("firmware", "firmware-core", "simulation")
 C_SUFFIXES = {".c", ".h", ".cpp", ".hpp", ".ino"}
-COVERAGE = ("Covers Rust, Go, JavaScript and Python dependencies. "
-            "C and C++ sources are listed by file with a SHA-256. "
-            "Docker base images are listed by digest.")
+COVERAGE = (
+    "Covers Rust, Go, JavaScript and Python dependencies. "
+    "C and C++ sources are listed by file with a SHA-256. "
+    "Docker base images are listed by digest."
+)
 
 
 def library(ecosystem: str, name: str, version: str) -> dict:
@@ -72,8 +75,13 @@ def python_components(pyproject: dict) -> list[dict]:
     optional = [item for group in pyproject["project"].get("optional-dependencies", {}).values() for item in group]
     for requirement in required + [item for item in optional if item not in required]:
         name = re.match(r"[A-Za-z0-9._-]+", requirement).group()
-        component = {"type": "library", "bom-ref": f"pkg:pypi/{name}", "name": name,
-                     "purl": f"pkg:pypi/{name}", "description": requirement}
+        component = {
+            "type": "library",
+            "bom-ref": f"pkg:pypi/{name}",
+            "name": name,
+            "purl": f"pkg:pypi/{name}",
+            "description": requirement,
+        }
         if requirement in optional:
             component["scope"] = "optional"
         out.append(component)
@@ -85,17 +93,21 @@ def container_components() -> list[dict]:
     text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     stages: set[str] = set()
     images: dict[str, dict] = {}
-    for image, stage in re.findall(
-            r"^FROM[ \t]+(?:--\S+[ \t]+)*(\S+)(?:[ \t]+AS[ \t]+(\S+))?", text, re.M | re.I):
+    for image, stage in re.findall(r"^FROM[ \t]+(?:--\S+[ \t]+)*(\S+)(?:[ \t]+AS[ \t]+(\S+))?", text, re.M | re.I):
         if image != "scratch" and image.lower() not in stages:
             pinned = re.fullmatch(r"(.+?)(?::([^:/@]+))?@sha256:([0-9a-f]{64})", image)
             if not pinned:
                 raise SystemExit(f"Dockerfile: base image is not pinned by sha256 digest: {image}")
             name, tag, digest = pinned.groups()
             purl = f"pkg:docker/{name}@sha256%3A{digest}" + (f"?tag={tag}" if tag else "")
-            images[purl] = {"type": "container", "bom-ref": purl, "name": name,
-                            "version": tag or f"sha256:{digest}", "purl": purl,
-                            "hashes": [{"alg": "SHA-256", "content": digest}]}
+            images[purl] = {
+                "type": "container",
+                "bom-ref": purl,
+                "name": name,
+                "version": tag or f"sha256:{digest}",
+                "purl": purl,
+                "hashes": [{"alg": "SHA-256", "content": digest}],
+            }
         if stage:
             stages.add(stage.lower())
     return [images[purl] for purl in sorted(images)]
@@ -111,32 +123,50 @@ def local_components(version: str, pyproject: dict) -> list[dict]:
         ("sim-engine", "sim-engine (C++ twin)", version, "C++17 stdlib/libm only"),
         ("go-orchestrator", "go-orchestrator", version, "Go standard library only"),
         ("java-supervisory", "java TelemetryMonitor", version, "JDK standard library only"),
-        ("python-tools", "python scenario/ai/recorder tools", version,
-         f"Python {python}; standard library only at run time"),
+        (
+            "python-tools",
+            "python scenario/ai/recorder tools",
+            version,
+            f"Python {python}; standard library only at run time",
+        ),
     ]
-    return [{"type": "application", "bom-ref": f"local:{ref}", "name": name,
-             "version": ver, "description": description}
-            for ref, name, ver, description in rows]
+    return [
+        {"type": "application", "bom-ref": f"local:{ref}", "name": name, "version": ver, "description": description}
+        for ref, name, ver, description in rows
+    ]
 
 
 def c_file_components() -> list[dict]:
     paths = sorted(
         path.relative_to(ROOT).as_posix()
-        for directory in C_DIRS for path in (ROOT / directory).rglob("*")
+        for directory in C_DIRS
+        for path in (ROOT / directory).rglob("*")
         if path.suffix in C_SUFFIXES and path.is_file()
     )
-    return [{"type": "file", "bom-ref": f"file:{path}", "name": path,
-             "hashes": [{"alg": "SHA-256", "content": hashlib.sha256((ROOT / path).read_bytes()).hexdigest()}]}
-            for path in paths]
+    return [
+        {
+            "type": "file",
+            "bom-ref": f"file:{path}",
+            "name": path,
+            "hashes": [{"alg": "SHA-256", "content": hashlib.sha256((ROOT / path).read_bytes()).hexdigest()}],
+        }
+        for path in paths
+    ]
 
 
 def main() -> int:
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     with (ROOT / "pyproject.toml").open("rb") as fh:
         pyproject = tomllib.load(fh)
-    components = (npm_components() + cargo_components() + go_components()
-                  + python_components(pyproject) + local_components(version, pyproject)
-                  + c_file_components() + container_components())
+    components = (
+        npm_components()
+        + cargo_components()
+        + go_components()
+        + python_components(pyproject)
+        + local_components(version, pyproject)
+        + c_file_components()
+        + container_components()
+    )
     sbom = {
         "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
         "bomFormat": "CycloneDX",
@@ -144,8 +174,13 @@ def main() -> int:
         "version": 1,
         "metadata": {
             "tools": {"components": [{"type": "application", "name": "generate_sbom.py", "version": version}]},
-            "component": {"type": "application", "bom-ref": "vinograd", "name": "vinograd",
-                          "version": version, "description": COVERAGE},
+            "component": {
+                "type": "application",
+                "bom-ref": "vinograd",
+                "name": "vinograd",
+                "version": version,
+                "description": COVERAGE,
+            },
         },
         "components": components,
     }

@@ -8,6 +8,7 @@ VERSION (application) and SCHEMA_VERSION (telemetry schema) are the two
 version sources; they are independent. Counts come from running the test
 suites, so the binaries must be built first (both make targets do that).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -28,6 +29,7 @@ FACTS = ROOT / "docs" / "generated" / "facts.md"
 MANIFEST = ROOT / "project-manifest.json"
 ENGINE = ROOT / "build" / "bin" / "sim-engine"
 
+
 # Skips tolerated by the check: test name -> condition under which it is expected.
 def _playwright_available() -> bool:
     """True when node can launch Playwright's Chromium (browser E2E tests)."""
@@ -35,13 +37,20 @@ def _playwright_available() -> bool:
     if not node:
         return False
     try:
-        npm_root = subprocess.run([shutil.which("npm") or "npm", "root", "-g"],  # noqa: S603
-                                  capture_output=True, text=True, timeout=30).stdout.strip()
+        npm_root = subprocess.run(  # noqa: S603 (argv list, no shell)
+            [shutil.which("npm") or "npm", "root", "-g"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.strip()
         env = dict(os.environ)
         env["NODE_PATH"] = os.pathsep.join(filter(None, [env.get("NODE_PATH"), npm_root]))
         probe = subprocess.run(  # noqa: S603
             [node, "-e", "require('playwright').chromium.launch().then(async b => { await b.close(); })"],
-            capture_output=True, text=True, timeout=60, env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=env,
         )
         return probe.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
@@ -67,13 +76,20 @@ def _chrome_available() -> bool:
     if not node:
         return False
     try:
-        npm_root = subprocess.run([shutil.which("npm") or "npm", "root", "-g"],  # noqa: S603
-                                  capture_output=True, text=True, timeout=30).stdout.strip()
+        npm_root = subprocess.run(  # noqa: S603 (argv list, no shell)
+            [shutil.which("npm") or "npm", "root", "-g"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.strip()
         env = dict(os.environ)
         env["NODE_PATH"] = os.pathsep.join(filter(None, [env.get("NODE_PATH"), npm_root]))
         probe = subprocess.run(  # noqa: S603
             [node, "-e", "console.log(require('playwright').chromium.executablePath())"],
-            capture_output=True, text=True, timeout=30, env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=env,
         )
         return probe.returncode == 0 and Path(probe.stdout.strip()).exists()
     except (OSError, subprocess.TimeoutExpired):
@@ -81,17 +97,27 @@ def _chrome_available() -> bool:
 
 
 # Skips tolerated by the check: test name -> condition under which it is expected.
+def _no_engine() -> bool:
+    return not (ROOT / "build" / "bin" / "sim-engine").exists()
+
+
+def _no_rust_guard() -> bool:
+    return not (ROOT / "build" / "bin" / "rust-guard").exists()
+
+
 ALLOWED_SKIPS = {
-    "test_browser_enforces_csp_and_draws_charts": lambda: not _playwright_available(),
-    "test_seal_writes_aead_envelope_and_open_roundtrips": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
-    "test_tampering_is_rejected_with_exit_3": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
-    "test_structural_errors_and_unknown_version_exit_2": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
-    "test_wrong_key_and_bad_key_file": lambda: not (ROOT / "build" / "bin" / "rust-guard").exists(),
-    "test_optional_mcap_python_package_reads_the_file": lambda: importlib.util.find_spec("mcap") is None,
-    "test_parquet_export_with_pyarrow": lambda: not _pyarrow_available(),
-    "test_template_and_sources_stay_modular": lambda: not _esbuild_available(),
-    "test_committed_page_matches_the_build": lambda: not _esbuild_available(),
-    "test_unit_modules_pass": lambda: not _esbuild_available(),
+    # Node Playwright browser tests (test_offline_review, test_offline_features,
+    # test_offline_accessibility and test_downsample).
+    **{
+        name: (lambda: not _playwright_available())
+        for name in (
+            "test_browser_enforces_csp_and_draws_charts",
+            "test_million_row_page_fits_budget_and_draws",
+            "test_axe_and_keyboard_walkthrough_in_browser",
+            "test_links_layouts_hostile_input_and_comparison",
+        )
+    },
+    # Chromium DevTools Protocol tests in tests/test_viewer_e2e.py.
     **{
         name: (lambda: not _chrome_available())
         for name in (
@@ -100,10 +126,45 @@ ALLOWED_SKIPS = {
             "test_deep_link_restores_cursor_window_and_channels",
             "test_checksum_banners",
             "test_reduced_page_uses_levels_and_raw_summaries",
-            "test_compare_panel_renders_two_runs",
+            "test_compare_overlays_run_b_on_the_charts",
             "test_stripped_page_has_no_map",
         )
     },
+    # Rust envelope tests need the compiled rust-guard binary.
+    **{
+        name: _no_rust_guard
+        for name in (
+            "test_seal_writes_aead_envelope_and_open_roundtrips",
+            "test_tampering_is_rejected_with_exit_3",
+            "test_structural_errors_and_unknown_version_exit_2",
+            "test_wrong_key_and_bad_key_file",
+        )
+    },
+    # Engine boundary tests need the compiled sim-engine binary.
+    **{
+        name: _no_engine
+        for name in (
+            "test_no_hardware_symbols_in_static_or_dynamic_tables",
+            "test_no_hardware_paths_in_strings",
+            "test_no_serial_or_gpio_libraries_linked",
+            "test_non_null_backend_exits_ex_config",
+            "test_null_backend_still_runs",
+            "test_scenario_cannot_disable_interlocks",
+            "test_hardware_output_from_panel_fails_closed_without_opt_in",
+        )
+    },
+    # Viewer build tests need node and the local esbuild dev dependency.
+    **{
+        name: (lambda: not _esbuild_available())
+        for name in (
+            "test_template_and_sources_stay_modular",
+            "test_committed_page_matches_the_build",
+            "test_unit_modules_pass",
+        )
+    },
+    # Optional extras are not in requirements-dev.txt, so CI skips these two.
+    "test_optional_mcap_python_package_reads_the_file": lambda: importlib.util.find_spec("mcap") is None,
+    "test_parquet_export_with_pyarrow": lambda: not _pyarrow_available(),
 }
 
 
@@ -216,14 +277,34 @@ def version_errors() -> list[str]:
     component = read_json("sbom.cdx.json")["metadata"]["component"]
     with (ROOT / "pyproject.toml").open("rb") as fh:
         pyproject = tomllib.load(fh)
+    with (ROOT / "firmware-core" / "rust-guard" / "Cargo.toml").open("rb") as fh:
+        cargo = tomllib.load(fh)
+    with (ROOT / "firmware-core" / "rust-guard" / "Cargo.lock").open("rb") as fh:
+        locked = tomllib.load(fh)["package"]
+    rust_lock = next((item["version"] for item in locked if item.get("name") == "rust-guard"), None)
     checks = [
-        ("schemas/telemetry.fields.json schema_version",
-         read_json("schemas/telemetry.fields.json")["schema_version"], schema),
+        (
+            "schemas/telemetry.fields.json schema_version",
+            read_json("schemas/telemetry.fields.json")["schema_version"],
+            schema,
+        ),
         ("pyproject.toml version", pyproject["project"]["version"], version),
         ("project-manifest.json version", manifest.get("version"), version),
         ("project-manifest.json schema_version", manifest.get("schema_version"), schema),
         ("sbom.cdx.json component name", component.get("name"), "vinograd"),
         ("sbom.cdx.json component version", component.get("version"), version),
+        ("firmware-core/rust-guard/Cargo.toml version", cargo["package"]["version"], version),
+        ("firmware-core/rust-guard/Cargo.lock rust-guard version", rust_lock, version),
+        (
+            "host-services/typescript-tooling/package.json version",
+            read_json("host-services/typescript-tooling/package.json")["version"],
+            version,
+        ),
+        (
+            "tools/offline_review/package.json version",
+            read_json("tools/offline_review/package.json")["version"],
+            version,
+        ),
     ]
     errors = [f"{what} is {got!r}, expected {want!r}" for what, got, want in checks if got != want]
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
@@ -236,8 +317,11 @@ def readme_errors() -> list[str]:
     text = read_text("README.md")
     section = text.split("## Languages & architecture", 1)[-1].split("\n## ", 1)[0]
     cells = [line.rstrip("|").rsplit("|", 1)[-1] for line in section.splitlines() if line.startswith("|")]
-    errors = [f"README.md table hardcodes a test count: {cell.strip()}"
-              for cell in cells if re.search(r"\(\d+|\b\d+ [^|]*(tests|checks)", cell)]
+    errors = [
+        f"README.md table hardcodes a test count: {cell.strip()}"
+        for cell in cells
+        if re.search(r"\(\d+|\b\d+ [^|]*(tests|checks)", cell)
+    ]
     if "docs/generated/facts.md" not in section:
         errors.append("README.md 'Languages & architecture' does not link to docs/generated/facts.md")
     return errors
@@ -260,8 +344,11 @@ def main(argv: list[str] | None = None) -> int:
         errors = version_errors() + readme_errors()
         if not FACTS.exists() or FACTS.read_text(encoding="utf-8") != render(facts):
             errors.append("docs/generated/facts.md is stale (run `make facts`)")
-        errors += [f"project-manifest.json verification.{key} is stale (run `make facts`)"
-                   for key, value in counts.items() if manifest["verification"].get(key) != value]
+        errors += [
+            f"project-manifest.json verification.{key} is stale (run `make facts`)"
+            for key, value in counts.items()
+            if manifest["verification"].get(key) != value
+        ]
     except (FactsError, OSError, ValueError, KeyError, ET.ParseError) as error:
         print(f"facts: {error}", file=sys.stderr)
         return 1

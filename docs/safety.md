@@ -41,7 +41,10 @@ error: --interlocks none was removed in 4.0.0 and cannot be re-enabled.
 
 A stored `"none"` in panel settings loads as `"full"` and logs
 `W_CFG_INTERLOCKS_COERCED` with the source and raw value. Saving writes
-`"full"` back.
+`"full"` back. A scenario JSON that sets any `interlock_*` flag to anything
+other than `true` is refused when the scenario is loaded (exit 2,
+`interlocks_always_full:<key>`), and the engine always builds the full
+policy.
 
 ## Hardware output is opt-in and separate from `--realtime`
 

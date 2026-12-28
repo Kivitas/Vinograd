@@ -10,12 +10,14 @@ Run `make hardware-check`. This tool never opens the serial device for
 writing; pass --probe to additionally open it read/write at the configured
 baud and send nothing but the safe frame, which centres every servo.
 """
+
 from __future__ import annotations
 
 import argparse
 import json
 import os
 import sys
+
 
 # CRC-32/ISO-HDLC, identical to hal_crc32 and the node firmware.
 def crc32(data: bytes) -> int:
@@ -27,8 +29,9 @@ def crc32(data: bytes) -> int:
     return crc ^ 0xFFFFFFFF
 
 
-def encode_frame(seq: int, armed: int, abort: int, thr_x10: int, pitch_x100: int,
-                 yaw_x100: int, fin_x100: int, chute_x10: int) -> bytes:
+def encode_frame(
+    seq: int, armed: int, abort: int, thr_x10: int, pitch_x100: int, yaw_x100: int, fin_x100: int, chute_x10: int
+) -> bytes:
     body = f"VG1,{seq},{armed},{abort},{thr_x10},{pitch_x100},{yaw_x100},{fin_x100},{chute_x10}"
     return f"{body},{crc32(body.encode()):08x}\r\n".encode()
 
@@ -62,8 +65,7 @@ def check(cfg: dict) -> tuple[bool, list[str]]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default=os.path.join("config", "hardware.json"))
-    ap.add_argument("--probe", action="store_true",
-                    help="open the serial device and send only the safe frame")
+    ap.add_argument("--probe", action="store_true", help="open the serial device and send only the safe frame")
     args = ap.parse_args(argv)
 
     try:
@@ -81,25 +83,38 @@ def main(argv=None) -> int:
         "baud": cfg.get("baud", 115200),
         "serial_device": cfg.get("serial_device", ""),
         "pwm_chip": cfg.get("pwm_chip"),
-        "pins": {k: cfg.get(k) for k in
-                 ("throttle_pin", "pitch_pin", "yaw_pin", "fin_pin",
-                  "parachute_pin", "igniter_pin", "arm_pin")},
+        "pins": {
+            k: cfg.get(k)
+            for k in ("throttle_pin", "pitch_pin", "yaw_pin", "fin_pin", "parachute_pin", "igniter_pin", "arm_pin")
+        },
         "problems": problems,
         "safe_frame_example": safe_frame,
     }
     if args.probe and cfg.get("backend") == "serial" and ok:
         import termios
-        baud_map = {9600: termios.B9600, 19200: termios.B19200, 38400: termios.B38400,
-                    57600: termios.B57600, 115200: termios.B115200, 230400: termios.B230400,
-                    460800: termios.B460800, 921600: termios.B921600}
+
+        baud_map = {
+            9600: termios.B9600,
+            19200: termios.B19200,
+            38400: termios.B38400,
+            57600: termios.B57600,
+            115200: termios.B115200,
+            230400: termios.B230400,
+            460800: termios.B460800,
+            921600: termios.B921600,
+        }
         fd = os.open(cfg["serial_device"], os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         try:
             attrs = termios.tcgetattr(fd)
             speed = baud_map[int(cfg.get("baud", 115200))]
             attrs[4] = attrs[5] = speed
             attrs[0] = attrs[1] = attrs[3] = 0  # raw in/out/local flags
-            attrs[2] = ((attrs[2] & ~(termios.PARENB | termios.CSTOPB | termios.CSIZE))
-                        | termios.CS8 | termios.CLOCAL | termios.CREAD)
+            attrs[2] = (
+                (attrs[2] & ~(termios.PARENB | termios.CSTOPB | termios.CSIZE))
+                | termios.CS8
+                | termios.CLOCAL
+                | termios.CREAD
+            )
             termios.tcsetattr(fd, termios.TCSANOW, attrs)
             os.write(fd, (safe_frame + "\r\n").encode())
             report["probe"] = "safe_frame_sent"

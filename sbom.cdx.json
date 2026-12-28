@@ -2786,7 +2786,7 @@
       "type": "application",
       "bom-ref": "local:rust-guard",
       "name": "rust-guard",
-      "version": "0.1.0",
+      "version": "4.0.0",
       "description": "Rust: std-only validation plus pinned chacha20poly1305 AEAD"
     },
     {
@@ -3051,7 +3051,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c2834c20259f1ab510e03c3ca5a25337156d2ae43921e13ca2700cec691bf491"
+          "content": "80f045aa0996a57a51aaf38a5aecba5d5a5ccadd260b6f5d713dafab2a56c012"
         }
       ]
     },
@@ -3073,7 +3073,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ca0d653181656d25507512e6d348abbaf4c2429f1018f990569b10262d37ef0e"
+          "content": "a14b14730b666f672d7409069103729525a4c775652eb14801e6e4851e837738"
         }
       ]
     },
@@ -3095,7 +3095,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f3ff030e5c843d08e5b3a3cf05750e7b6a46dd1a7a5015839dc5ed0ba8b1e29f"
+          "content": "74b561d9f3a7addd0740627ae79f526e8e5e051e11d11fea5de3c2156264dc15"
         }
       ]
     },
@@ -3128,7 +3128,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a5ac8092e7affc0348d47ad6447dda873d4b8f8ba4a52d8f0dc29b67bd248612"
+          "content": "f344c1d6bcf0d16835dbc65f5458fc8502ef3a111b5fd290bca2a1b67811f1a5"
         }
       ]
     },
@@ -3139,7 +3139,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d581fad7935e81134872f05a804a683479ace854c090b6d943479b8392a91157"
+          "content": "5d26be24ac39c6783ba0426b2a25baa97e89ac5e1080a7062af95e7152b155f8"
         }
       ]
     },

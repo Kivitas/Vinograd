@@ -106,14 +106,15 @@ def finite(value: Any) -> float:
 
 
 def read_telemetry(
-    path: Path, fields: dict[str, Any], warnings: list[str],
+    path: Path,
+    fields: dict[str, Any],
+    warnings: list[str],
 ) -> tuple[list[int], list[int | None], list[bool], list[dict[str, Any]]]:
     timestamps: list[int] = []
     sequences: list[int | None] = []
     gaps: list[bool] = []
     channels: list[dict[str, Any]] = [
-        {"key": key, "label": label, "unit": fields[key]["unit"], "samples": []}
-        for key, label in CHANNELS
+        {"key": key, "label": label, "unit": fields[key]["unit"], "samples": []} for key, label in CHANNELS
     ]
     invalid_channels = 0
     with path.open(newline="", encoding="utf-8-sig") as source:
@@ -194,11 +195,13 @@ def read_events(data: object, field: str, origin: int, warnings: list[str]) -> l
             seen.add(identity)
             reordered |= previous is not None and timestamp < previous
             previous = timestamp
-            rows.append({
-                "time": (timestamp - origin) / 1_000_000,
-                "timestamp_us": str(timestamp),
-                **details,
-            })
+            rows.append(
+                {
+                    "time": (timestamp - origin) / 1_000_000,
+                    "timestamp_us": str(timestamp),
+                    **details,
+                }
+            )
         except ValueError as error:
             warnings.append(f"{field}, entry {line}: {error}; skipped.")
     if duplicate_count:
@@ -260,14 +263,22 @@ def track_segments(data: object, origin: int, gap_times: list[int], warnings: li
                 segment = []
                 previous = None
                 continue
-            if (segment and previous is not None
-                    and bisect_right(gap_times, previous) < bisect_right(gap_times, timestamp)):
+            if (
+                segment
+                and previous is not None
+                and bisect_right(gap_times, previous) < bisect_right(gap_times, timestamp)
+            ):
                 segments.append(segment)
                 segment = []
-            segment.append({
-                "time": (timestamp - origin) / 1_000_000, "timestamp_us": str(timestamp),
-                "lon": lon, "lat": lat, "alt": alt,
-            })
+            segment.append(
+                {
+                    "time": (timestamp - origin) / 1_000_000,
+                    "timestamp_us": str(timestamp),
+                    "lon": lon,
+                    "lat": lat,
+                    "alt": alt,
+                }
+            )
             previous = timestamp
         if segment:
             segments.append(segment)
@@ -301,14 +312,19 @@ def load_bundle(source: Path) -> dict[str, Any]:
             if isinstance(value, str):
                 artifact_paths[field] = value
     integrity = (
-        verify_integrity(root, manifest, artifact_paths) if is_bundle
-        else {"status": "unverified",
-              "message": "A bare CSV has no manifest checksum map; integrity is unverified.",
-              "files": []}
+        verify_integrity(root, manifest, artifact_paths)
+        if is_bundle
+        else {
+            "status": "unverified",
+            "message": "A bare CSV has no manifest checksum map; integrity is unverified.",
+            "files": [],
+        }
     )
     warnings: list[str] = []
     timestamps, sequences, gaps, channels = read_telemetry(
-        telemetry, {field["name"]: field for field in schema["fields"]}, warnings,
+        telemetry,
+        {field["name"]: field for field in schema["fields"]},
+        warnings,
     )
     origin = timestamps[0]
     gap_times = [stamp for stamp, gap in zip(timestamps, gaps, strict=True) if gap]
@@ -323,14 +339,18 @@ def load_bundle(source: Path) -> dict[str, Any]:
         try:
             raw = read_json(bundle_file(root, manifest[field]))
             optional[field] = (
-                track_segments(raw, origin, gap_times, warnings) if field == "track"
+                track_segments(raw, origin, gap_times, warnings)
+                if field == "track"
                 else read_events(raw, field, origin, warnings)
             )
             artifacts[field] = "Synthetic fixture" if field == "status" else "Imported recording"
         except (OSError, ValueError, RecursionError) as error:
             # Name the file, not its absolute path: reports must not depend on where the bundle sits.
-            reason = (f"{error.strerror}: {Path(str(error.filename)).name}"
-                      if isinstance(error, OSError) and error.filename else str(error))
+            reason = (
+                f"{error.strerror}: {Path(str(error.filename)).name}"
+                if isinstance(error, OSError) and error.filename
+                else str(error)
+            )
             warnings.append(f"Optional {field} artifact unreadable: {reason}")
             artifacts[field] = "Unreadable"
             optional[field] = [] if field == "events" else None
@@ -408,16 +428,18 @@ def content_security_policy(page: str) -> str:
     styles = STYLE_BLOCK.findall(page)
     if not scripts or not styles:
         raise ReviewError("viewer template must contain an inline script and style")
-    return "; ".join([
-        "default-src 'none'",
-        "script-src " + " ".join(dict.fromkeys(map(csp_hash, scripts))),
-        "style-src " + " ".join(dict.fromkeys(map(csp_hash, styles))),
-        "img-src data:",
-        "font-src data:",
-        "connect-src 'none'",
-        "base-uri 'none'",
-        "form-action 'none'",
-    ])
+    return "; ".join(
+        [
+            "default-src 'none'",
+            "script-src " + " ".join(dict.fromkeys(map(csp_hash, scripts))),
+            "style-src " + " ".join(dict.fromkeys(map(csp_hash, styles))),
+            "img-src data:",
+            "font-src data:",
+            "connect-src 'none'",
+            "base-uri 'none'",
+            "form-action 'none'",
+        ]
+    )
 
 
 def verify_integrity(root: Path, manifest: dict[str, Any], paths: dict[str, str]) -> dict[str, Any]:
@@ -447,8 +469,7 @@ def verify_integrity(root: Path, manifest: dict[str, Any], paths: dict[str, str]
         if digest == expected.lower():
             entries.append({"path": rel, "status": "verified"})
         else:
-            entries.append({"path": rel, "status": "mismatch",
-                            "expected": expected.lower(), "actual": digest})
+            entries.append({"path": rel, "status": "mismatch", "expected": expected.lower(), "actual": digest})
             status = "mismatch"
     messages = {
         "verified": "All listed files match their SHA-256 checksums.",
@@ -480,8 +501,10 @@ def checked_template() -> str:
     for tag, attrs in audit.tags:
         for name, _ in attrs:
             if name.startswith("on") or name == "style":
-                raise ReviewError(f"viewer template has an inline {name} attribute on <{tag}>; "
-                                  "use addEventListener or a class so the CSP can stay hash-based")
+                raise ReviewError(
+                    f"viewer template has an inline {name} attribute on <{tag}>; "
+                    "use addEventListener or a class so the CSP can stay hash-based"
+                )
     csp_meta = ("meta", [("http-equiv", "Content-Security-Policy"), ("content", CSP_MARKER)])
     if [tag for tag, _ in audit.tags[:2]] != ["html", "head"] or audit.tags[2:3] != [csp_meta]:
         raise ReviewError("the CSP meta element must be the first element in <head>")
@@ -530,13 +553,21 @@ def reduced_levels(data: dict[str, Any], method: str, multiplier: int) -> Iterat
         for channel, channel_runs in zip(data["channels"], runs, strict=True):
             samples = channel["samples"]
             reduction = downsample.reduce(
-                times, samples, bins, method, multiplier, runs=channel_runs, column_of=column_of,
+                times,
+                samples,
+                bins,
+                method,
+                multiplier,
+                runs=channel_runs,
+                column_of=column_of,
             )
-            channels.append({
-                "t": [times[index] for index in reduction.indices],
-                "v": [samples[index] for index in reduction.indices],
-                "gaps": reduction.gaps,
-            })
+            channels.append(
+                {
+                    "t": [times[index] for index in reduction.indices],
+                    "v": [samples[index] for index in reduction.indices],
+                    "gaps": reduction.gaps,
+                }
+            )
         yield {"method": method, "bins": bins, "multiplier": multiplier}, channels
         bins *= LEVEL_STEP
 
@@ -569,7 +600,9 @@ def record_quality(times: Sequence[float], sequences: Sequence[int | str | None]
         gaps += 1
         if longest is None or now - before > longest["duration_s"]:
             longest = {
-                "start_s": before, "end_s": now, "duration_s": now - before,
+                "start_s": before,
+                "end_s": now,
+                "duration_s": now - before,
                 "skipped": max(0, int(number) - int(previous) - 1),
             }
     return {
@@ -609,53 +642,77 @@ def data_quality(data: dict[str, Any]) -> list[dict[str, Any]]:
             complete_rate = sample_rate(present) if complete_rate is None else complete_rate
             rate, jitter = complete_rate
             first = None
-        result.append({
-            "key": channel["key"], "label": channel["label"],
-            "samples": len(present), "missing": missing, "first_missing_s": first,
-            "rate_hz": rate, "jitter_ms": jitter, **shared,
-        })
+        result.append(
+            {
+                "key": channel["key"],
+                "label": channel["label"],
+                "samples": len(present),
+                "missing": missing,
+                "first_missing_s": first,
+                "rate_hz": rate,
+                "jitter_ms": jitter,
+                **shared,
+            }
+        )
     return result
 
 
 def compare_summaries(
-    data: dict[str, Any], first: list[dict[str, Any]], second: list[dict[str, Any]],
+    data: dict[str, Any],
+    first: list[dict[str, Any]],
+    second: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Per-channel summaries of two runs and their differences (second minus first)."""
     rows = []
     for channel, a, b in zip(data["channels"], first, second, strict=True):
-        rows.append({
-            "key": channel["key"], "label": channel["label"],
-            "a": {key: a[key] for key in SUMMARY_KEYS},
-            "b": {key: b[key] for key in SUMMARY_KEYS},
-            "delta": {
-                key: None if a[key] is None or b[key] is None else b[key] - a[key]
-                for key in ("valid", "missing", "min", "max", "mean")
-            },
-        })
+        rows.append(
+            {
+                "key": channel["key"],
+                "label": channel["label"],
+                "a": {key: a[key] for key in SUMMARY_KEYS},
+                "b": {key: b[key] for key in SUMMARY_KEYS},
+                "delta": {
+                    key: None if a[key] is None or b[key] is None else b[key] - a[key]
+                    for key in ("valid", "missing", "min", "max", "mean")
+                },
+            }
+        )
     return rows
 
 
 def page_data(
-    data: dict[str, Any], levels: list[Level], raw: bool,
-    summaries: list[dict[str, Any]], notes: list[str],
+    data: dict[str, Any],
+    levels: list[Level],
+    raw: bool,
+    summaries: list[dict[str, Any]],
+    notes: list[str],
 ) -> dict[str, Any]:
     times = data["times"]
-    descriptions = [{**info, "points": sum(len(channel["t"]) for channel in channels)}
-                    for info, channels in levels]
+    descriptions = [{**info, "points": sum(len(channel["t"]) for channel in channels)} for info, channels in levels]
     if raw:
-        descriptions.append({"method": "raw", "bins": None, "multiplier": None,
-                             "points": sum(len(channel["samples"]) for channel in data["channels"])})
+        descriptions.append(
+            {
+                "method": "raw",
+                "bins": None,
+                "multiplier": None,
+                "points": sum(len(channel["samples"]) for channel in data["channels"]),
+            }
+        )
     channels = []
     for position, (channel, summary) in enumerate(zip(data["channels"], summaries, strict=True)):
         channel_levels = [level_channels[position] for _, level_channels in levels]
         if raw:
             # Raw samples share the page timeline's t and gaps; null marks a missing value.
             channel_levels.append({"v": channel["samples"]})
-        channels.append({
-            "key": channel["key"], "label": channel["label"], "unit": channel["unit"],
-            "summary": {key: summary[key] for key in SUMMARY_KEYS},
-            "levels": channel_levels,
-        })
+        channels.append(
+            {
+                "key": channel["key"],
+                "label": channel["label"],
+                "unit": channel["unit"],
+                "summary": {key: summary[key] for key in SUMMARY_KEYS},
+                "levels": channel_levels,
+            }
+        )
     return {
         "page_version": PAGE_VERSION,
         "title": data["title"],
@@ -669,17 +726,23 @@ def page_data(
         "end_s": times[-1],
         "gap_spans": [[times[index - 1], times[index]] for index, gap in enumerate(data["gaps"]) if gap],
         "timeline": {
-            "t": times, "sequences": data["sequences"],
+            "t": times,
+            "sequences": data["sequences"],
             "gaps": [index for index, gap in enumerate(data["gaps"]) if gap],
-        } if raw else None,
+        }
+        if raw
+        else None,
         "levels": descriptions,
         "channels": channels,
         "quality": data_quality(data),
         "notes": notes,
         "warnings": data["warnings"],
         "artifacts": data["artifacts"],
-        "integrity": data.get("integrity") or {
-            "status": "unverified", "message": "Bundle integrity was not checked.", "files": [],
+        "integrity": data.get("integrity")
+        or {
+            "status": "unverified",
+            "message": "Bundle integrity was not checked.",
+            "files": [],
         },
         "events": data["events"],
         "status": data["status"],
@@ -697,7 +760,10 @@ def raw_size_estimate(data: dict[str, Any]) -> int:
 
 
 def select_levels(
-    data: dict[str, Any], budget: int, render: Callable[[list[Level], bool], str], method: str,
+    data: dict[str, Any],
+    budget: int,
+    render: Callable[[list[Level], bool], str],
+    method: str,
     multiplier: int,
 ) -> tuple[str, list[Level], bool]:
     """Choose what one run embeds within ``budget`` bytes of ``render`` output.
@@ -728,8 +794,9 @@ def select_levels(
 
 
 def embedded_levels(levels: list[Level], raw: bool) -> list[dict[str, Any]]:
-    return ([{"method": info["method"], "bins": info["bins"]} for info, _ in levels]
-            + ([{"method": "raw", "bins": None}] if raw else []))
+    return [{"method": info["method"], "bins": info["bins"]} for info, _ in levels] + (
+        [{"method": "raw", "bins": None}] if raw else []
+    )
 
 
 def budget_bytes(budget_mb: float) -> int:
@@ -743,7 +810,9 @@ def over_budget_note(size: int, budget_mb: float) -> str:
 
 
 def build_view(
-    data: dict[str, Any], budget_mb: float = DEFAULT_BUDGET_MB, method: str = PAGE_METHOD,
+    data: dict[str, Any],
+    budget_mb: float = DEFAULT_BUDGET_MB,
+    method: str = PAGE_METHOD,
     multiplier: int = PAGE_MULTIPLIER,
 ) -> tuple[str, dict[str, Any]]:
     """Return the review page and a description of what it embeds.
@@ -772,8 +841,11 @@ def build_view(
 
 
 def build_compare_view(
-    data: dict[str, Any], other: dict[str, Any], budget_mb: float = DEFAULT_BUDGET_MB,
-    method: str = PAGE_METHOD, multiplier: int = PAGE_MULTIPLIER,
+    data: dict[str, Any],
+    other: dict[str, Any],
+    budget_mb: float = DEFAULT_BUDGET_MB,
+    method: str = PAGE_METHOD,
+    multiplier: int = PAGE_MULTIPLIER,
 ) -> tuple[str, dict[str, Any]]:
     """Return one page holding two runs, aligned on elapsed time.
 
@@ -783,15 +855,17 @@ def build_compare_view(
     """
     budget = budget_bytes(budget_mb)
     template = checked_template()
-    runs = (data, {**other, "events": [], "status": None, "track": None})
+    runs: list[dict[str, Any]] = [data, {**other, "events": [], "status": None, "track": None}]
     summaries = [summarize(run, None, None, "m/s")[3] for run in runs]
     comparison = compare_summaries(data, summaries[0], summaries[1])
     shell = len(assemble_page(template, {"comparison": comparison}).encode("utf-8"))
     share = max(0, (budget - shell) // 2)
     selected: list[tuple[list[Level], bool]] = []
     for run, summary in zip(runs, summaries, strict=True):
-        def render(levels: list[Level], raw: bool, run: dict[str, Any] = run,
-                   summary: list[dict[str, Any]] = summary) -> str:
+
+        def render(
+            levels: list[Level], raw: bool, run: dict[str, Any] = run, summary: list[dict[str, Any]] = summary
+        ) -> str:
             return embed_json(page_data(run, levels, raw, summary, []))
 
         _, levels, raw = select_levels(run, share, render, method, multiplier)
@@ -825,11 +899,12 @@ def render_view(data: dict[str, Any], budget_mb: float = DEFAULT_BUDGET_MB) -> s
 
 
 def write_view(
-    data: dict[str, Any], output: Path, budget_mb: float = DEFAULT_BUDGET_MB,
+    data: dict[str, Any],
+    output: Path,
+    budget_mb: float = DEFAULT_BUDGET_MB,
     compare: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    html, info = (build_view(data, budget_mb) if compare is None
-                  else build_compare_view(data, compare, budget_mb))
+    html, info = build_view(data, budget_mb) if compare is None else build_compare_view(data, compare, budget_mb)
     page = html.encode("utf-8")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as stage:
@@ -841,7 +916,10 @@ def write_view(
 
 
 def summarize(
-    data: dict[str, Any], start: float | None, end: float | None, speed_unit: str,
+    data: dict[str, Any],
+    start: float | None,
+    end: float | None,
+    speed_unit: str,
 ) -> tuple[float, float, int, list[dict[str, Any]]]:
     times = data["times"]
     start = times[0] if start is None else start
@@ -860,18 +938,20 @@ def summarize(
         high = max(present) if present else None
         low_time = times[first + window.index(low)] if present else None
         high_time = times[first + window.index(high)] if present else None
-        metrics.append({
-            "metric": channel["label"],
-            "unit": unit,
-            "valid": len(present),
-            "missing": len(window) - len(present),
-            "min": low * scale if low is not None else None,
-            "min_time_s": low_time,
-            "max": high * scale if high is not None else None,
-            "max_time_s": high_time,
-            # A list, not a generator, lets fmean use len() instead of counting: same value, faster.
-            "mean": statistics.fmean(present) * scale if present else None,
-        })
+        metrics.append(
+            {
+                "metric": channel["label"],
+                "unit": unit,
+                "valid": len(present),
+                "missing": len(window) - len(present),
+                "min": low * scale if low is not None else None,
+                "min_time_s": low_time,
+                "max": high * scale if high is not None else None,
+                "max_time_s": high_time,
+                # A list, not a generator, lets fmean use len() instead of counting: same value, faster.
+                "mean": statistics.fmean(present) * scale if present else None,
+            }
+        )
     return start, end, stop - first, metrics
 
 
@@ -915,7 +995,7 @@ def canonical_chunks(value: object) -> Iterator[str]:
             for start in range(0, len(value), DIGEST_BATCH):
                 if start:
                     yield ","
-                yield canonical_json(value[start:start + DIGEST_BATCH])[1:-1]
+                yield canonical_json(value[start : start + DIGEST_BATCH])[1:-1]
         else:
             # A short array can still hold long ones (channels, track segments).
             for position, item in enumerate(value):
@@ -965,7 +1045,8 @@ def build_report(data: dict[str, Any], start: float | None, end: float | None, s
     def in_window(field: str, keys: tuple[str, ...]) -> list[dict[str, Any]]:
         return [
             {"time_s": row["time"], "timestamp_us": row["timestamp_us"], **{key: row[key] for key in keys}}
-            for row in data[field] if start <= row["time"] <= end
+            for row in data[field]
+            if start <= row["time"] <= end
         ]
 
     return {
@@ -1056,8 +1137,15 @@ def render_csv(report: dict[str, Any]) -> str:
 def render_markdown(report: dict[str, Any]) -> str:
     lines = [f"# {md(report['title'])}", ""]
     lines.extend(f"- {key} — {md(value)}" for key, value in report_metadata(report))
-    lines.extend(["", "## Recorded channels", "", "| " + " | ".join(HEADERS) + " |",
-                  "| " + " | ".join("---" for _ in HEADERS) + " |"])
+    lines.extend(
+        [
+            "",
+            "## Recorded channels",
+            "",
+            "| " + " | ".join(HEADERS) + " |",
+            "| " + " | ".join("---" for _ in HEADERS) + " |",
+        ]
+    )
     lines.extend("| " + " | ".join(md(row[key]) for key in METRIC_KEYS) + " |" for row in report["channels"])
     for heading, entries in report_entries(report):
         lines.extend(["", f"## {heading}", ""])
@@ -1075,11 +1163,13 @@ def render_pdf(report: dict[str, Any], target: Path) -> None:
     lines.extend(f"{key} - {plain(value)}" for key, value in report_metadata(report))
     lines.extend(["", "Recorded channels"])
     for row in report["channels"]:
-        lines.extend([
-            f"{plain(row['metric'])} ({row['unit']}) - {row['valid']} valid, {row['missing']} missing",
-            f"  Min {plain(row['min'])} @ {plain(row['min_time_s'])} s, "
-            f"max {plain(row['max'])} @ {plain(row['max_time_s'])} s, mean {plain(row['mean'])}",
-        ])
+        lines.extend(
+            [
+                f"{plain(row['metric'])} ({row['unit']}) - {row['valid']} valid, {row['missing']} missing",
+                f"  Min {plain(row['min'])} @ {plain(row['min_time_s'])} s, "
+                f"max {plain(row['max'])} @ {plain(row['max_time_s'])} s, mean {plain(row['mean'])}",
+            ]
+        )
     for heading, entries in report_entries(report):
         lines.extend(["", heading])
         if not entries:
@@ -1093,7 +1183,11 @@ def render_pdf(report: dict[str, Any], target: Path) -> None:
 
 
 def write_export_files(
-    data: dict[str, Any], stage: Path, start: float | None, end: float | None, speed_unit: str,
+    data: dict[str, Any],
+    stage: Path,
+    start: float | None,
+    end: float | None,
+    speed_unit: str,
 ) -> None:
     built = build_report(data, start, end, speed_unit)
     validate_schema(built, REPORT_SCHEMA)
@@ -1119,8 +1213,9 @@ def is_generation(path: Path) -> bool:
         return False
     entries = list(path.iterdir())
     names = {entry.name for entry in entries}
-    return ({"report.csv", "report.md", "report.pdf"} <= names <= set(REPORT_FILES)
-            and all(not entry.is_symlink() and entry.is_file() for entry in entries))
+    return {"report.csv", "report.md", "report.pdf"} <= names <= set(REPORT_FILES) and all(
+        not entry.is_symlink() and entry.is_file() for entry in entries
+    )
 
 
 def prune_exports(output: Path, keep: int) -> list[str]:
@@ -1137,7 +1232,7 @@ def prune_exports(output: Path, keep: int) -> list[str]:
     except OSError as error:
         return [f"Old export generations were not removed: {error}"]
     # The published generation is one of the kept ones and is never a candidate.
-    for *_, path in sorted(found, reverse=True)[keep - 1:]:
+    for *_, path in sorted(found, reverse=True)[keep - 1 :]:
         try:
             # is_generation() saw only regular files, and unlink never follows a link.
             for entry in path.iterdir():
@@ -1149,7 +1244,11 @@ def prune_exports(output: Path, keep: int) -> list[str]:
 
 
 def publish_export(
-    data: dict[str, Any], output: Path, start: float | None, end: float | None, speed_unit: str,
+    data: dict[str, Any],
+    output: Path,
+    start: float | None,
+    end: float | None,
+    speed_unit: str,
     keep: int = DEFAULT_KEEP,
 ) -> list[str]:
     """Publish a new generation behind the output link, then prune old ones; return warnings."""
@@ -1194,8 +1293,7 @@ def import_run(data: dict[str, Any], database: Path) -> str:
                 "(digest TEXT PRIMARY KEY, title TEXT NOT NULL, payload TEXT NOT NULL)"
             )
             conn.execute(
-                "INSERT INTO offline_runs (digest, title, payload) VALUES (?, ?, ?) "
-                "ON CONFLICT (digest) DO NOTHING",
+                "INSERT INTO offline_runs (digest, title, payload) VALUES (?, ?, ?) ON CONFLICT (digest) DO NOTHING",
                 (digest, data["title"], payload),
             )
     finally:
@@ -1226,25 +1324,43 @@ def main(argv: list[str] | None = None) -> int:
     for command in (view, export, ingest):
         command.add_argument("input", type=Path, help="bundle directory, manifest.json or legacy CSV")
     view.add_argument("--output", type=Path, required=True)
-    view.add_argument("--budget-mb", type=budget_megabytes, default=DEFAULT_BUDGET_MB,
-                      help="largest page to write, in MB (10^6 bytes); raw samples are embedded only "
-                           "if they fit (default: %(default)s)")
-    view.add_argument("--compare", type=Path, metavar="INPUT",
-                      help="a second recording, drawn dashed over the first on elapsed time; "
-                           "the budget is split between the two")
-    view.add_argument("--strip-location", action="store_true",
-                      help="remove the recorded track from the page (and from the --compare run) before writing it")
+    view.add_argument(
+        "--budget-mb",
+        type=budget_megabytes,
+        default=DEFAULT_BUDGET_MB,
+        help="largest page to write, in MB (10^6 bytes); raw samples are embedded only "
+        "if they fit (default: %(default)s)",
+    )
+    view.add_argument(
+        "--compare",
+        type=Path,
+        metavar="INPUT",
+        help="a second recording, drawn dashed over the first on elapsed time; the budget is split between the two",
+    )
+    view.add_argument(
+        "--strip-location",
+        action="store_true",
+        help="remove the recorded track from the page (and from the --compare run) before writing it",
+    )
     export.add_argument("--output", type=Path, required=True)
-    export.add_argument("--format", choices=("report", "mcap", "parquet"), default="report",
-                        help="report: JSON/CSV/Markdown/PDF directory (default); "
-                             "mcap or parquet: one file for the whole recording")
-    export.add_argument("--strip-location", action="store_true",
-                        help="remove the recorded track from the report artifacts")
+    export.add_argument(
+        "--format",
+        choices=("report", "mcap", "parquet"),
+        default="report",
+        help="report: JSON/CSV/Markdown/PDF directory (default); mcap or parquet: one file for the whole recording",
+    )
+    export.add_argument(
+        "--strip-location", action="store_true", help="remove the recorded track from the report artifacts"
+    )
     export.add_argument("--start", type=float, help="start of analysis window in elapsed seconds")
     export.add_argument("--end", type=float, help="end of analysis window in elapsed seconds")
     export.add_argument("--speed-unit", choices=UNIT_FACTORS, default="m/s")
-    export.add_argument("--keep", type=keep_count, default=DEFAULT_KEEP,
-                        help="export generations to retain, including the new one (default: %(default)s)")
+    export.add_argument(
+        "--keep",
+        type=keep_count,
+        default=DEFAULT_KEEP,
+        help="export generations to retain, including the new one (default: %(default)s)",
+    )
     ingest.add_argument("--database", type=Path, required=True)
     args = parser.parse_args(argv)
     stage = "import recording"
@@ -1277,13 +1393,18 @@ def main(argv: list[str] | None = None) -> int:
                 result["page"] = write_view(data, destination, args.budget_mb, other)
             elif args.format in ("mcap", "parquet"):
                 stage = f"export {args.format}"
-                if (args.start is not None or args.end is not None
-                        or args.speed_unit != "m/s" or args.keep != DEFAULT_KEEP):
+                if (
+                    args.start is not None
+                    or args.end is not None
+                    or args.speed_unit != "m/s"
+                    or args.keep != DEFAULT_KEEP
+                ):
                     raise ReviewError(
                         f"--format {args.format} exports the whole recording; "
                         "do not pass --start, --end, --speed-unit or --keep"
                     )
                 from vinograd_extras import write_interchange
+
                 write_interchange(data, destination, args.format, app_version())
                 result["format"] = args.format
             else:

@@ -1,4 +1,5 @@
 """Panel menu: small-display fit, GPIO buttons, catalogue tree, single-extract downloads."""
+
 import contextlib
 import http.server
 import io
@@ -16,25 +17,31 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, os.path.join(ROOT, "simulation", "python-scenarios"))
 
 import generate_scenario  # noqa: E402
-import osm_catalog   # noqa: E402
-import osm_fetch     # noqa: E402
-import osm_ingest    # noqa: E402
-import panel_menu    # noqa: E402
+import osm_catalog  # noqa: E402
+import osm_fetch  # noqa: E402
+import osm_ingest  # noqa: E402
+import panel_menu  # noqa: E402
 import sqlite3  # noqa: E402
 import vinograd  # noqa: E402
 import time  # noqa: E402
 
 
 class TestCatalogue(unittest.TestCase):
-    DOC: ClassVar[dict] = {"features": [
-        {"properties": {"id": "europe", "name": "Europe", "parent": None,
-                        "urls": {"pbf": "http://x/europe.pbf"}}},
-        {"properties": {"id": "monaco", "name": "Monaco", "parent": "europe",
-                        "urls": {"pbf": "http://x/monaco.pbf"}}},
-        {"properties": {"id": "us/alabama", "name": "Alabama", "parent": "us",
-                        "urls": {"pbf": "http://x/al.pbf"}}},
-        {"properties": {"id": "nopbf", "name": "No", "parent": None, "urls": {}}},
-    ]}
+    DOC: ClassVar[dict] = {
+        "features": [
+            {"properties": {"id": "europe", "name": "Europe", "parent": None, "urls": {"pbf": "http://x/europe.pbf"}}},
+            {
+                "properties": {
+                    "id": "monaco",
+                    "name": "Monaco",
+                    "parent": "europe",
+                    "urls": {"pbf": "http://x/monaco.pbf"},
+                }
+            },
+            {"properties": {"id": "us/alabama", "name": "Alabama", "parent": "us", "urls": {"pbf": "http://x/al.pbf"}}},
+            {"properties": {"id": "nopbf", "name": "No", "parent": None, "urls": {}}},
+        ]
+    }
 
     def test_tree_and_top_level(self):
         nodes = osm_catalog._from_geofabrik_index(self.DOC)
@@ -47,7 +54,7 @@ class TestCatalogue(unittest.TestCase):
     def test_human_sizes(self):
         self.assertEqual(osm_catalog.human(None), "size ?")
         self.assertEqual(osm_catalog.human(2048), "2 KB")
-        self.assertEqual(osm_catalog.human(5 * 1024 ** 3), "5.0 GB")
+        self.assertEqual(osm_catalog.human(5 * 1024**3), "5.0 GB")
 
 
 class TestDownloadScope(unittest.TestCase):
@@ -85,8 +92,7 @@ class TestDownloadScope(unittest.TestCase):
             try:
                 calls = []
                 with contextlib.redirect_stderr(io.StringIO()):
-                    rc = osm_fetch.download("tiny", quiet=True,
-                                            progress=lambda d, t: calls.append((d, t)))
+                    rc = osm_fetch.download("tiny", quiet=True, progress=lambda d, t: calls.append((d, t)))
                 self.assertEqual(rc, 0)
                 self.assertEqual(calls[-1][0], len(payload))
                 self.assertEqual(calls[-1][1], len(payload))
@@ -94,6 +100,7 @@ class TestDownloadScope(unittest.TestCase):
 
                 def cancel(d, t):
                     raise KeyboardInterrupt
+
                 os.remove(osm_fetch.target_path("tiny"))
                 with self.assertRaises(KeyboardInterrupt):
                     osm_fetch.download("tiny", quiet=True, progress=cancel)
@@ -115,7 +122,7 @@ class TestPanel(unittest.TestCase):
 
     def test_every_frame_fits_the_panel(self):
         # About, Network-free paths, mission menu, number spinner, back out.
-        keys = "DDDS" "SB" "DS" "SSDDDDDDD" "BBBB"
+        keys = "DDDSSBDSSSDDDDDDDBBBB"
         for cols, rows in ((16, 2), (20, 4), (40, 8)):
             frames = self._run(keys, cols, rows)
             self.assertGreater(len(frames), 5)
@@ -126,16 +133,18 @@ class TestPanel(unittest.TestCase):
 
     def test_cursor_wraps_and_back_quits(self):
         frames = self._run("UB", 20, 4)  # UP wraps to last item, BACK quits
-        self.assertTrue(any(ln.startswith(">Quit") for ln in frames[-1] + frames[0]) or
-                        any(ln.startswith(">Quit") for ln in frames[1]))
+        self.assertTrue(
+            any(ln.startswith(">Quit") for ln in frames[-1] + frames[0])
+            or any(ln.startswith(">Quit") for ln in frames[1])
+        )
 
     def test_number_spinner(self):
         def spin(keys, initial=""):
-            ui = panel_menu.UI(panel_menu.PlainDisplay(20, 4, out=io.StringIO()),
-                               panel_menu.ScriptKeys(keys))
+            ui = panel_menu.UI(panel_menu.PlainDisplay(20, 4, out=io.StringIO()), panel_menu.ScriptKeys(keys))
             return ui.number("t", initial)
+
         # S adds '0'; UP selects '1'; S adds it; 11 more UPs reach "OK"; S finishes.
-        self.assertEqual(spin("S" "U" "S" + "U" * 11 + "S"), "01")
+        self.assertEqual(spin("SUS" + "U" * 11 + "S"), "01")
         # BACK deletes the last char; BACK on empty cancels.
         self.assertEqual(spin("B" + "D" + "S", "12"), "1")  # D wraps to OK
         self.assertIsNone(spin("B"))
@@ -149,9 +158,9 @@ class TestPanel(unittest.TestCase):
             os.makedirs(f"{root}/class/gpio", exist_ok=True)
             os.environ["VINOGRAD_SYSFS_ROOT"] = root
             try:
-                g = panel_menu.GpioKeys({panel_menu.UP: 5, panel_menu.DOWN: 6,
-                                         panel_menu.SELECT: 13, panel_menu.BACK: 19},
-                                        debounce_s=0.0)
+                g = panel_menu.GpioKeys(
+                    {panel_menu.UP: 5, panel_menu.DOWN: 6, panel_menu.SELECT: 13, panel_menu.BACK: 19}, debounce_s=0.0
+                )
                 self.assertIsNone(g.poll())
                 with open(f"{root}/class/gpio/gpio13/value", "w") as fh:
                     fh.write("0")
@@ -181,18 +190,20 @@ class TestLogic(unittest.TestCase):
                     fh.write("1")
             os.environ["VINOGRAD_SYSFS_ROOT"] = root
             try:
-                g = panel_menu.GpioKeys({panel_menu.UP: 5, panel_menu.DOWN: 6,
-                                         panel_menu.SELECT: 13, panel_menu.BACK: 19},
-                                        debounce_s=0.05, base=100)
+                g = panel_menu.GpioKeys(
+                    {panel_menu.UP: 5, panel_menu.DOWN: 6, panel_menu.SELECT: 13, panel_menu.BACK: 19},
+                    debounce_s=0.05,
+                    base=100,
+                )
                 path = f"{root}/class/gpio/gpio113/value"
                 with open(path, "w") as fh:
                     fh.write("0")
-                self.assertIsNone(g.poll())          # first sighting only starts the timer
+                self.assertIsNone(g.poll())  # first sighting only starts the timer
                 with open(path, "w") as fh:
-                    fh.write("1")                      # released inside the debounce window
+                    fh.write("1")  # released inside the debounce window
                 self.assertIsNone(g.poll())
                 time.sleep(0.07)
-                self.assertIsNone(g.poll())          # glitch must not fire later
+                self.assertIsNone(g.poll())  # glitch must not fire later
                 with open(path, "w") as fh:
                     fh.write("0")
                 self.assertIsNone(g.poll())
@@ -213,7 +224,7 @@ class TestLogic(unittest.TestCase):
         ui = panel_menu.UI(disp, panel_menu.ScriptKeys("DDDS"))
         ui.viewer("R", ['{"ok": true, "telemetry": "build/vinograd/telemetry.csv"}'])
         seen = "".join(ln.strip() for f in disp.frames for ln in f[1:])
-        self.assertIn("telemetry.csv", seen)      # wrapped across rows, not clipped
+        self.assertIn("telemetry.csv", seen)  # wrapped across rows, not clipped
         self.assertNotIn("~", "".join("".join(f) for f in disp.frames))
 
     def test_bbox_around(self):
@@ -225,8 +236,10 @@ class TestLogic(unittest.TestCase):
 
     def _index_db(self, path, rows):
         conn = sqlite3.connect(path)
-        conn.execute("CREATE TABLE osm_features(name TEXT, kind TEXT, centroid_lat REAL, "
-                     "centroid_lon REAL, cell_lat INT, cell_lon INT)")
+        conn.execute(
+            "CREATE TABLE osm_features(name TEXT, kind TEXT, centroid_lat REAL, "
+            "centroid_lon REAL, cell_lat INT, cell_lon INT)"
+        )
         conn.executemany("INSERT INTO osm_features VALUES(?,?,?,?,?,?)", rows)
         conn.commit()
         conn.close()
@@ -240,8 +253,11 @@ class TestLogic(unittest.TestCase):
             orig = vinograd.index_path
             vinograd.index_path = lambda: db
             try:
-                app = panel_menu.App(panel_menu.UI(panel_menu.PlainDisplay(20, 4, out=io.StringIO()),
-                                                   panel_menu.ScriptKeys("")), offline=True, persist=False)
+                app = panel_menu.App(
+                    panel_menu.UI(panel_menu.PlainDisplay(20, 4, out=io.StringIO()), panel_menu.ScriptKeys("")),
+                    offline=True,
+                    persist=False,
+                )
                 lat, lon = app.map_centre()
                 self.assertAlmostEqual(lat, 43.7, delta=0.01)
                 self.assertAlmostEqual(lon, 7.4, delta=0.01)
@@ -267,13 +283,15 @@ class TestLogic(unittest.TestCase):
             finally:
                 vinograd.index_path = orig
 
-    @unittest.skipUnless(os.path.exists(os.path.join(ROOT, "build", "bin", "sim-engine")),
-                         "needs the compiled C++ engine build/bin/sim-engine (it runs a real mission): "
-                         "run `make build/bin/sim-engine` or `make` first")
+    @unittest.skipUnless(
+        os.path.exists(os.path.join(ROOT, "build", "bin", "sim-engine")),
+        "needs the compiled C++ engine build/bin/sim-engine (it runs a real mission): "
+        "run `make build/bin/sim-engine` or `make` first",
+    )
     def test_hardware_output_from_panel_fails_closed_without_opt_in(self):
         # Map>Bundled world, Mission>Output=serial, RUN. The panel does not
         # grant the hardware opt-in, so the run fails closed and says why.
-        keys = "S" "DDS" "S" "DS" "DDDDDS" "DS" "DS" "S"
+        keys = "SDDSSDSDDDDDSDSDSS"
         disp = panel_menu.PlainDisplay(40, 8, out=io.StringIO())
         ui = panel_menu.UI(disp, panel_menu.ScriptKeys(keys))
         with contextlib.suppress(panel_menu.Quit):
@@ -323,18 +341,18 @@ class TestLogic(unittest.TestCase):
 
     def test_gpio_auto_reads_panel_json(self):
         pins = panel_menu.parse_gpio("auto")
-        self.assertEqual(set(pins.keys()), {panel_menu.UP, panel_menu.DOWN,
-                                            panel_menu.SELECT, panel_menu.BACK})
+        self.assertEqual(set(pins.keys()), {panel_menu.UP, panel_menu.DOWN, panel_menu.SELECT, panel_menu.BACK})
 
     def test_hardware_screen_safe_frame_over_pty(self):
         import pty
         import select
+
         master, slave = pty.openpty()
         slave_name = os.ttyname(slave)
         try:
             disp = panel_menu.PlainDisplay(40, 8, out=io.StringIO())
             # Hardware menu: item 1 (Check config), ack, item 2 (Send safe frame), ack, back
-            ui = panel_menu.UI(disp, panel_menu.ScriptKeys("DS" "S" "DS" "S" "B"))
+            ui = panel_menu.UI(disp, panel_menu.ScriptKeys("DSSDSSB"))
             app = panel_menu.App(ui, offline=True, persist=False)
             app.s.backend = "serial"
             app.s.serial_device = slave_name
@@ -359,6 +377,7 @@ class TestLogic(unittest.TestCase):
         so keep reading and return everything collected so far.
         """
         import select
+
         deadline = time.monotonic() + timeout
         buf = b""
         while True:
@@ -381,17 +400,23 @@ class TestLogic(unittest.TestCase):
 
     def test_monitor_peripherals_over_pty(self):
         import pty
-        payload = json.dumps({
-            "node": "vinograd-esp32",
-            "radar_m": 120.0,
-            "lidar_m": 42.0,
-            "sonar_m": 1.2,
-            "temp_c": 21.0,
-            "pressure_hpa": 1012.0,
-            "btn_arm": 0,
-            "btn_abort": 0,
-            "crc_errors": 0,
-        }) + "\n"
+
+        payload = (
+            json.dumps(
+                {
+                    "node": "vinograd-esp32",
+                    "radar_m": 120.0,
+                    "lidar_m": 42.0,
+                    "sonar_m": 1.2,
+                    "temp_c": 21.0,
+                    "pressure_hpa": 1012.0,
+                    "btn_arm": 0,
+                    "btn_abort": 0,
+                    "crc_errors": 0,
+                }
+            )
+            + "\n"
+        )
         for cols, rows in ((20, 4), (16, 2)):
             with self.subTest(size=f"{cols}x{rows}"):
                 master, slave = pty.openpty()
@@ -400,7 +425,7 @@ class TestLogic(unittest.TestCase):
                     os.write(master, payload.encode("ascii"))
                     disp = panel_menu.PlainDisplay(cols, rows, out=io.StringIO())
                     # Hardware menu: item 3 (Monitor peripherals), BACK from monitor, BACK from hardware
-                    ui = panel_menu.UI(disp, panel_menu.ScriptKeys("DDDS" "B" "B"))
+                    ui = panel_menu.UI(disp, panel_menu.ScriptKeys("DDDSBB"))
                     app = panel_menu.App(ui, offline=True, persist=False)
                     app.s.backend = "serial"
                     app.s.serial_device = slave_name
@@ -412,13 +437,13 @@ class TestLogic(unittest.TestCase):
                             self.assertEqual(len(line), cols)
                     tx = self._read_pty_until(
                         master,
-                        lambda t: any(line.startswith("VG1,4294967295,0,1,0,0,0,0,1000,")
-                                      for line in t.split("\n")[:-1]),
+                        lambda t: any(
+                            line.startswith("VG1,4294967295,0,1,0,0,0,0,1000,") for line in t.split("\n")[:-1]
+                        ),
                     )
                     self.assertTrue(tx, "no safe frame heartbeat received on PTY")
                     self.assertTrue(
-                        any(line.startswith("VG1,4294967295,0,1,0,0,0,0,1000,")
-                            for line in tx.splitlines()),
+                        any(line.startswith("VG1,4294967295,0,1,0,0,0,0,1000,") for line in tx.splitlines()),
                         tx,
                     )
                     text = "\n".join("\n".join(f) for f in disp.frames)
@@ -434,16 +459,19 @@ class TestLogic(unittest.TestCase):
     def test_legacy_db_migration_and_pick_place_categories(self):
         with tempfile.TemporaryDirectory() as tmp:
             db = os.path.join(tmp, "legacy.sqlite")
-            self._index_db(db, [
-                ("Nice", "city", 43.7, 7.26, 43, 7),
-                ("Mont Agel", "peak", 43.77, 7.42, 43, 7),
-            ])
+            self._index_db(
+                db,
+                [
+                    ("Nice", "city", 43.7, 7.26, 43, 7),
+                    ("Mont Agel", "peak", 43.77, 7.42, 43, 7),
+                ],
+            )
             orig = vinograd.index_path
             vinograd.index_path = lambda: db
             try:
                 # Unmigrated 6-column DB works in pick_place() without SQL errors.
                 disp0 = panel_menu.PlainDisplay(40, 8, out=io.StringIO())
-                ui0 = panel_menu.UI(disp0, panel_menu.ScriptKeys("DDS" "S" "S" "S"))
+                ui0 = panel_menu.UI(disp0, panel_menu.ScriptKeys("DDSSSS"))
                 app0 = panel_menu.App(ui0, offline=True, persist=False)
                 with contextlib.suppress(panel_menu.Quit):
                     app0.pick_place()
@@ -468,7 +496,7 @@ class TestLogic(unittest.TestCase):
 
                 # Category 2 = "Peaks & Terrain" (DDS): shows ele_m and filters out pads/cities.
                 disp1 = panel_menu.PlainDisplay(40, 8, out=io.StringIO())
-                ui1 = panel_menu.UI(disp1, panel_menu.ScriptKeys("DDS" "S" "S" "S"))
+                ui1 = panel_menu.UI(disp1, panel_menu.ScriptKeys("DDSSSS"))
                 app1 = panel_menu.App(ui1, offline=True, persist=False)
                 with contextlib.suppress(panel_menu.Quit):
                     app1.pick_place()
@@ -480,7 +508,7 @@ class TestLogic(unittest.TestCase):
 
                 # Category 1 = "Aerodromes & Pads" (DS).
                 disp2 = panel_menu.PlainDisplay(40, 8, out=io.StringIO())
-                ui2 = panel_menu.UI(disp2, panel_menu.ScriptKeys("DS" "S" "S" "S"))
+                ui2 = panel_menu.UI(disp2, panel_menu.ScriptKeys("DSSSS"))
                 app2 = panel_menu.App(ui2, offline=True, persist=False)
                 with contextlib.suppress(panel_menu.Quit):
                     app2.pick_place()
@@ -497,20 +525,45 @@ class TestLogic(unittest.TestCase):
             conn = osm_ingest.connect(db)
             try:
                 # Peak ~4 km away: beyond 750 m peak radius, inside 10 km terrain radius.
-                osm_ingest.insert(conn, "test", "Far Peak", "natural",
-                                  lat0 + 4000.0 / 111000.0, lon0, 0,
-                                  subtype="peak", ele_m=1148.0, radius_m=0.0)
+                osm_ingest.insert(
+                    conn,
+                    "test",
+                    "Far Peak",
+                    "natural",
+                    lat0 + 4000.0 / 111000.0,
+                    lon0,
+                    0,
+                    subtype="peak",
+                    ele_m=1148.0,
+                    radius_m=0.0,
+                )
                 conn.commit()
             finally:
                 conn.close()
 
             ns_base = dict(
-                city=None, lat=lat0, lon=lon0, seed=7, altitude_m=100.0,
-                heading=0.0, speed=10.0, vertical_speed=0.0, turn_rate=0.0,
-                temp_c=15.0, humidity=50.0, satellites=9, hdop=1.0,
-                duration_s=10.0, step_us=100000, fault_mask=0,
-                fault_start=-1, fault_end=-1, name=None,
-                accelerate=1, load_pct=45.0, recharge_watts=10.0,
+                city=None,
+                lat=lat0,
+                lon=lon0,
+                seed=7,
+                altitude_m=100.0,
+                heading=0.0,
+                speed=10.0,
+                vertical_speed=0.0,
+                turn_rate=0.0,
+                temp_c=15.0,
+                humidity=50.0,
+                satellites=9,
+                hdop=1.0,
+                duration_s=10.0,
+                step_us=100000,
+                fault_mask=0,
+                fault_start=-1,
+                fault_end=-1,
+                name=None,
+                accelerate=1,
+                load_pct=45.0,
+                recharge_watts=10.0,
                 map_db=db,
             )
             sc1 = generate_scenario.build(types.SimpleNamespace(**ns_base))
@@ -520,21 +573,40 @@ class TestLogic(unittest.TestCase):
             # Nearby pad ~1.5 km away (within 3000 m): lifts ground_elevation_m.
             conn = osm_ingest.connect(db)
             try:
-                osm_ingest.insert(conn, "test", "Launch Pad", "aeroway",
-                                  lat0 + 1500.0 / 111000.0, lon0, 1,
-                                  subtype="helipad", ele_m=42.5, radius_m=15.0)
+                osm_ingest.insert(
+                    conn,
+                    "test",
+                    "Launch Pad",
+                    "aeroway",
+                    lat0 + 1500.0 / 111000.0,
+                    lon0,
+                    1,
+                    subtype="helipad",
+                    ele_m=42.5,
+                    radius_m=15.0,
+                )
                 conn.commit()
             finally:
                 conn.close()
 
             out_json = os.path.join(tmp, "scenario.json")
             with contextlib.redirect_stdout(io.StringIO()):
-                rc = generate_scenario.main([
-                    "--output", out_json,
-                    "--lat", str(lat0), "--lon", str(lon0),
-                    "--map-db", db,
-                    "--wind-speed-mps", "5.5", "--wind-dir-deg", "180.0",
-                ])
+                rc = generate_scenario.main(
+                    [
+                        "--output",
+                        out_json,
+                        "--lat",
+                        str(lat0),
+                        "--lon",
+                        str(lon0),
+                        "--map-db",
+                        db,
+                        "--wind-speed-mps",
+                        "5.5",
+                        "--wind-dir-deg",
+                        "180.0",
+                    ]
+                )
             self.assertEqual(rc, 0)
             with open(out_json, encoding="utf-8") as fh:
                 sc2 = json.load(fh)

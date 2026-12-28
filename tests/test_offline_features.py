@@ -31,7 +31,8 @@ HOSTILE = "<img src=x onerror=alert(1)>"
 
 def layout(**changes):
     data = {
-        "format": "vinograd-layout", "version": 1,
+        "format": "vinograd-layout",
+        "version": 1,
         "channels": [{"key": "roll_deg", "shown": True}, {"key": "altitude_m", "shown": False}],
         "window": {"start_s": 0.5, "end_s": 2},
     }
@@ -47,8 +48,9 @@ def embedded(page):
     return json.loads(DATA_BLOCK.search(page).group(1))
 
 
-@unittest.skipUnless(shutil.which("node") and ESBUILD.exists(),
-                     "Node and esbuild are needed (npm ci --prefix tools/offline_review)")
+@unittest.skipUnless(
+    shutil.which("node") and ESBUILD.exists(), "Node and esbuild are needed (npm ci --prefix tools/offline_review)"
+)
 class ViewerFunctionTest(unittest.TestCase):
     """The layout and fragment parsers, run in Node straight from the viewer source (src/format.ts)."""
 
@@ -64,7 +66,11 @@ class ViewerFunctionTest(unittest.TestCase):
         )
         result = subprocess.run(
             [shutil.which("node"), "-e", program, str(ESBUILD), str(REVIEW_SOURCES / "src" / "format.ts")],
-            input=json.dumps(arguments), capture_output=True, text=True, timeout=60, check=False,
+            input=json.dumps(arguments),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -82,14 +88,30 @@ class ViewerFunctionTest(unittest.TestCase):
     def test_anything_but_the_documented_shape_is_refused(self):
         item = {"key": "mach", "shown": True}
         texts = [
-            "", "nonsense", "null", "[]", "1", '"vinograd-layout"', "{}", layout(format="other"),
-            layout(extra=1), layout(channels=...), layout(window=...), layout(channels={}), layout(channels=[None]),
-            layout(channels=[item, item]), layout(channels=[{**item, "shown": 1}]),
-            layout(channels=[{**item, "extra": 1}]), layout(channels=[{"key": HOSTILE, "shown": True}]),
+            "",
+            "nonsense",
+            "null",
+            "[]",
+            "1",
+            '"vinograd-layout"',
+            "{}",
+            layout(format="other"),
+            layout(extra=1),
+            layout(channels=...),
+            layout(window=...),
+            layout(channels={}),
+            layout(channels=[None]),
+            layout(channels=[item, item]),
+            layout(channels=[{**item, "shown": 1}]),
+            layout(channels=[{**item, "extra": 1}]),
+            layout(channels=[{"key": HOSTILE, "shown": True}]),
             layout(channels=[{"key": f"c{n}", "shown": True} for n in range(201)]),
-            layout(window={"start_s": 2, "end_s": 1}), layout(window={"start_s": "0", "end_s": 1}),
-            layout(window={"start_s": 0}), layout(window={"start_s": 0, "end_s": 1, "x": 1}),
-            layout().replace("0.5", "-1e999"), layout() + " " * 70_000,
+            layout(window={"start_s": 2, "end_s": 1}),
+            layout(window={"start_s": "0", "end_s": 1}),
+            layout(window={"start_s": 0}),
+            layout(window={"start_s": 0, "end_s": 1, "x": 1}),
+            layout().replace("0.5", "-1e999"),
+            layout() + " " * 70_000,
         ]
         for text, result in zip(texts, self.call("parseLayout", [[text] for text in texts]), strict=True):
             with self.subTest(text=text[:80]):
@@ -105,15 +127,29 @@ class ViewerFunctionTest(unittest.TestCase):
         self.assertEqual(self.parse(text), [view])
 
     def test_fragment_values_are_clamped_and_partial_views_allowed(self):
-        self.assertEqual(self.parse("#t0=-5&t1=99&c=12", "#c=3", "#ch=", "#t0=1"),
-                         [{"start": 0, "end": 10, "cursor": 10}, {"cursor": 3}, {"channels": []}, None])
+        self.assertEqual(
+            self.parse("#t0=-5&t1=99&c=12", "#c=3", "#ch=", "#t0=1"),
+            [{"start": 0, "end": 10, "cursor": 10}, {"cursor": 3}, {"channels": []}, None],
+        )
 
     def test_hostile_fragments_yield_only_numbers_and_known_keys(self):
         fragments = [
-            "", "#", "#timeline-section", f"#{HOSTILE}", f"#ch={HOSTILE}", f"#t0={HOSTILE}&t1=2&c=alert(1)",
-            "#t0=1e999&t1=2&c=NaN", "#t0=0x10&t1=Infinity&c=1_0", "#t0=3&t1=1", "#ch=__proto__,constructor,toString",
-            "#__proto__=1&constructor=2", "#c=%3Cimg%3E", "#c=" + "9" * 5000, "t0=1&t1=2",
-            f"#ch=mach,{HOSTILE},mach&x={HOSTILE}", "#c=1&c=" + HOSTILE,
+            "",
+            "#",
+            "#timeline-section",
+            f"#{HOSTILE}",
+            f"#ch={HOSTILE}",
+            f"#t0={HOSTILE}&t1=2&c=alert(1)",
+            "#t0=1e999&t1=2&c=NaN",
+            "#t0=0x10&t1=Infinity&c=1_0",
+            "#t0=3&t1=1",
+            "#ch=__proto__,constructor,toString",
+            "#__proto__=1&constructor=2",
+            "#c=%3Cimg%3E",
+            "#c=" + "9" * 5000,
+            "t0=1&t1=2",
+            f"#ch=mach,{HOSTILE},mach&x={HOSTILE}",
+            "#c=1&c=" + HOSTILE,
         ]
         results = self.parse(*fragments)
         self.assertEqual(results[:-2], [None] * (len(fragments) - 2))
@@ -153,8 +189,9 @@ class DataQualityTest(unittest.TestCase):
         self.assertAlmostEqual(altitude["rate_hz"], 2)
         self.assertEqual(altitude["jitter_ms"], 0)
         absent = channels["mach"]
-        self.assertEqual((absent["samples"], absent["missing"], absent["rate_hz"], absent["jitter_ms"]),
-                         (0, 3, None, None))
+        self.assertEqual(
+            (absent["samples"], absent["missing"], absent["rate_hz"], absent["jitter_ms"]), (0, 3, None, None)
+        )
         self.assertEqual((altitude["sequence_gaps"], altitude["longest_gap"]), (0, None))
 
     def test_nonfinite_values_count_as_missing_and_no_sequence_is_not_zero_gaps(self):
@@ -208,8 +245,9 @@ class CompareTest(unittest.TestCase):
         self.assertLessEqual(len(page.encode("utf-8")), 3_000_000)
         self.assertEqual((info["raw_embedded"], info["compare"]["raw_embedded"]), (False, False))
         self.assertEqual(info["levels"], info["compare"]["levels"])
-        self.assertTrue(all(row["delta"]["mean"] == 0 for row in embedded(page)["comparison"]
-                            if row["delta"]["mean"] is not None))
+        self.assertTrue(
+            all(row["delta"]["mean"] == 0 for row in embedded(page)["comparison"] if row["delta"]["mean"] is not None)
+        )
         small = embedded(review.build_compare_view(data, data, 0.01)[0])
         self.assertIn("over the 0.01 MB budget", small["notes"][0])
 
@@ -343,17 +381,32 @@ class BrowserFeatureTest(unittest.TestCase):
         if runtime is None:
             self.skipTest("Node with the playwright package and its Chromium is not available")
         node, env = runtime
-        hostile = [f"#ch={HOSTILE}", f"#t0={HOSTILE}&t1={HOSTILE}&c={HOSTILE}", "#%E0%A4%A",
-                   "#ch=__proto__&c=1e999", f"#{HOSTILE}"]
+        hostile = [
+            f"#ch={HOSTILE}",
+            f"#t0={HOSTILE}&t1={HOSTILE}&c={HOSTILE}",
+            "#%E0%A4%A",
+            "#ch=__proto__&c=1e999",
+            f"#{HOSTILE}",
+        ]
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             data = review.load_bundle(DEMO)
             review.write_view(data, root / "page.html")
             review.write_view(data, root / "compare.html", compare=review.load_bundle(BUNDLES / "telemetry-only"))
             result = subprocess.run(
-                [node, "-e", BROWSER_FEATURES, str((root / "page.html").resolve()),
-                 str((root / "compare.html").resolve()), "\n".join(hostile)],
-                capture_output=True, text=True, timeout=180, env=env, check=False,
+                [
+                    node,
+                    "-e",
+                    BROWSER_FEATURES,
+                    str((root / "page.html").resolve()),
+                    str((root / "compare.html").resolve()),
+                    "\n".join(hostile),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=180,
+                env=env,
+                check=False,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         seen = json.loads(result.stdout)

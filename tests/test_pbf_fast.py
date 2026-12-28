@@ -1,4 +1,5 @@
 """Fast PBF decoder must match the reference decoder on a synthetic extract."""
+
 import os
 import random
 import struct
@@ -46,7 +47,7 @@ def dense_block(nodes, strings):
     ids, lats, lons, kv = [], [], [], []
     pid = pla = plo = 0
     for n, (lat, lon, tags) in enumerate(nodes, 1):
-        la, lo = round(lat * 1e7), round(lon * 1e7)   # granularity 100 => units of 1e-7 deg
+        la, lo = round(lat * 1e7), round(lon * 1e7)  # granularity 100 => units of 1e-7 deg
         ids.append(n - pid)
         pid = n
         lats.append(la - pla)
@@ -56,12 +57,15 @@ def dense_block(nodes, strings):
         for k, v in tags.items():
             kv += [idx[k], idx[v]]
         kv.append(0)
-    dense = (fld(1, 2, packed(ids, True)) + fld(8, 2, packed(lats, True))
-             + fld(9, 2, packed(lons, True)) + fld(10, 2, packed(kv, False)))
+    dense = (
+        fld(1, 2, packed(ids, True))
+        + fld(8, 2, packed(lats, True))
+        + fld(9, 2, packed(lons, True))
+        + fld(10, 2, packed(kv, False))
+    )
     group = fld(2, 2, dense)
     st = b"".join(fld(1, 2, s) for s in table)
-    return fld(1, 2, st) + fld(2, 2, group) + fld(17, 0, varint(100)) \
-        + fld(19, 0, varint(0)) + fld(20, 0, varint(0))
+    return fld(1, 2, st) + fld(2, 2, group) + fld(17, 0, varint(100)) + fld(19, 0, varint(0)) + fld(20, 0, varint(0))
 
 
 def blob(kind, block):
@@ -94,7 +98,7 @@ class TestFastPbf(unittest.TestCase):
                 if r < 0.05:
                     tags = {"name": rnd.choice(["Alpha", "Beta"]), "amenity": "cafe"}
                 elif r < 0.08:
-                    tags = {"highway": "x"}          # tagged but unnamed
+                    tags = {"highway": "x"}  # tagged but unnamed
                 nodes.append((lat, lon, tags))
             blocks.append(dense_block(nodes, strings))
         # a block in which no node has any name tag at all (string table lacks "name")
@@ -122,12 +126,14 @@ class TestFastPbf(unittest.TestCase):
 
     def test_bbox_filter(self):
         bbox = (43.5, 7.5, 44.0, 8.2)
-        ref = self.norm(n for n in osm_pbf.iter_nodes_reference(self.path)
-                        if "name" in n[3] and bbox[0] <= n[0] <= bbox[2] and bbox[1] <= n[1] <= bbox[3])
+        ref = self.norm(
+            n
+            for n in osm_pbf.iter_nodes_reference(self.path)
+            if "name" in n[3] and bbox[0] <= n[0] <= bbox[2] and bbox[1] <= n[1] <= bbox[3]
+        )
         fast = self.norm(osm_pbf.iter_nodes(self.path, require_key="name", bbox=bbox, workers=1))
         self.assertEqual(ref, fast)
-        self.assertTrue(0 < len(fast) < len(self.norm(
-            osm_pbf.iter_nodes(self.path, require_key="name", workers=1))))
+        self.assertTrue(0 < len(fast) < len(self.norm(osm_pbf.iter_nodes(self.path, require_key="name", workers=1))))
 
     def test_truncated_file_raises(self):
         with open(self.path, "rb") as fh:
@@ -184,12 +190,10 @@ def way_block(ways, strings):
         pla = la
         lons.append(lo - plo)
         plo = lo
-    dense = (fld(1, 2, packed(ids, True)) + fld(8, 2, packed(lats, True))
-             + fld(9, 2, packed(lons, True)))
+    dense = fld(1, 2, packed(ids, True)) + fld(8, 2, packed(lats, True)) + fld(9, 2, packed(lons, True))
 
     group = fld(2, 2, dense) + group_bytes
-    return fld(1, 2, st) + fld(2, 2, group) + fld(17, 0, varint(100)) \
-        + fld(19, 0, varint(0)) + fld(20, 0, varint(0))
+    return fld(1, 2, st) + fld(2, 2, group) + fld(17, 0, varint(100)) + fld(19, 0, varint(0)) + fld(20, 0, varint(0))
 
 
 class TestFastPbfAdvanced(unittest.TestCase):
@@ -212,8 +216,22 @@ class TestFastPbfAdvanced(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         try:
             path = os.path.join(tmp.name, "ways.osm.pbf")
-            strings = ["aeroway", "runway", "natural", "peak", "man_made", "tower",
-                       "highway", "primary", "residential", "name", "ele", "Main St", "Mt Blanc", "1850 m"]
+            strings = [
+                "aeroway",
+                "runway",
+                "natural",
+                "peak",
+                "man_made",
+                "tower",
+                "highway",
+                "primary",
+                "residential",
+                "name",
+                "ele",
+                "Main St",
+                "Mt Blanc",
+                "1850 m",
+            ]
             ways = [
                 (1, [(101, 45.0, 7.0), (102, 45.1, 7.1)], {"aeroway": "runway", "name": "Main St"}),
                 (2, [(103, 46.0, 8.0)], {"natural": "peak", "ele": "1850 m", "name": "Mt Blanc"}),
@@ -238,11 +256,10 @@ class TestFastPbfAdvanced(unittest.TestCase):
 
             runway_feat = next(f for f in features if f[3] == "aeroway")
             self.assertGreater(runway_feat[6], 0.0)  # radius_m > 0
-            self.assertIsNotNone(runway_feat[0])     # centroid lat
+            self.assertIsNotNone(runway_feat[0])  # centroid lat
         finally:
             tmp.cleanup()
 
 
 if __name__ == "__main__":
     unittest.main()
-

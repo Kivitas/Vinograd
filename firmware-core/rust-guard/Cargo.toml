@@ -1,6 +1,6 @@
 [package]
 name = "rust-guard"
-version = "0.1.0"
+version = "4.0.0"
 edition = "2021"
 description = "Memory-safe telemetry validator (std-only validation; one pinned AEAD crate)"
 license = "MIT"

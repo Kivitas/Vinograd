@@ -4,6 +4,7 @@ Needs a Chromium binary: set VINOGRAD_CHROME, or have Playwright installed so
 `require("playwright").chromium.executablePath()` resolves. Tests skip cleanly
 when neither is available. The axe-core gate is tests/test_offline_accessibility.py.
 """
+
 from contextlib import redirect_stdout
 import hashlib
 from io import StringIO
@@ -38,7 +39,11 @@ def find_chrome() -> str | None:
         env["NODE_PATH"] = os.pathsep.join(filter(None, [env.get("NODE_PATH"), root]))
     probe = subprocess.run(
         [node, "-e", "console.log(require('playwright').chromium.executablePath())"],
-        capture_output=True, text=True, timeout=30, env=env, check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env=env,
+        check=False,
     )
     candidate = probe.stdout.strip()
     return candidate if probe.returncode == 0 and Path(candidate).exists() else None
@@ -69,9 +74,17 @@ def write_bundle(directory: Path, rows: int) -> Path:
         thrust = "" if index == rows // 2 else f"{1000 + (index % 11):.2f}"
         lines.append(f"{1_700_000_000_000_000 + index * 10_000},{index},{altitude:.4f},{thrust}")
     (directory / "telemetry.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (directory / "manifest.json").write_text(json.dumps({
-        "version": 1, "telemetry_schema": "4.0", "telemetry": "telemetry.csv", "title": f"Rows {rows}",
-    }), encoding="utf-8")
+    (directory / "manifest.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "telemetry_schema": "4.0",
+                "telemetry": "telemetry.csv",
+                "title": f"Rows {rows}",
+            }
+        ),
+        encoding="utf-8",
+    )
     return directory
 
 
@@ -132,14 +145,21 @@ class ViewerE2ETest(unittest.TestCase):
         env.update(extra_env or {})
         result = subprocess.run(
             [NODE, str(HELPER), CHROME, str(page), expression],
-            capture_output=True, text=True, timeout=120, check=False, env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+            env=env,
         )
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
         lines = [line for line in result.stdout.splitlines() if line.strip()]
         return json.loads(lines[-1])
 
     def test_demo_initial_render_and_accessibility(self):
-        page = self.run_page(self.demo, TRACED + """(() => {
+        page = self.run_page(
+            self.demo,
+            TRACED
+            + """(() => {
           const charts = document.querySelectorAll("#chart-list canvas");
           const chart = charts[0];
           const traced = tracedPixels(chart);
@@ -162,7 +182,8 @@ class ViewerE2ETest(unittest.TestCase):
             violations: window.__violations,
             alerts: window.__alerts,
           });
-        })()""")
+        })()""",
+        )
         self.assertEqual(page["title"], "Fictional telemetry review")
         self.assertIn("Unverified bundle", page["banner"])
         self.assertGreater(page["traced"], 0)
@@ -181,7 +202,9 @@ class ViewerE2ETest(unittest.TestCase):
         self.assertEqual(page["alerts"], 0)
 
     def test_keyboard_search_layouts_and_links(self):
-        page = self.run_page(self.demo, """(async () => {
+        page = self.run_page(
+            self.demo,
+            """(async () => {
           const out = {};
           const press = (key, shiftKey = false) => document.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }));
           const submitSearch = value => {
@@ -221,7 +244,8 @@ class ViewerE2ETest(unittest.TestCase):
           out.linkShown = !document.getElementById("link-output").hidden && document.getElementById("link-output").value.includes("#t0=");
           out.violations = window.__violations;
           return JSON.stringify(out);
-        })()""")
+        })()""",
+        )
         self.assertEqual(page["before"], "0 s")
         self.assertEqual(page["afterRight"], "0.25 s")
         self.assertEqual(page["afterLeft"], "0 s")
@@ -241,7 +265,9 @@ class ViewerE2ETest(unittest.TestCase):
         self.assertEqual(page["violations"], [])
 
     def test_deep_link_restores_cursor_window_and_channels(self):
-        data = self.run_page(f"file://{self.demo}#t0=1&t1=3&c=2&ch=altitude_m", """(() => JSON.stringify({
+        data = self.run_page(
+            f"file://{self.demo}#t0=1&t1=3&c=2&ch=altitude_m",
+            """(() => JSON.stringify({
           time: document.getElementById("selected-time").textContent,
           checked: [...document.querySelectorAll("#channel-picker input")].filter(input => input.checked).length,
           checkedKey: [...document.querySelectorAll("#channel-picker label")].filter(label => label.querySelector("input").checked).map(label => label.textContent.trim()),
@@ -249,7 +275,8 @@ class ViewerE2ETest(unittest.TestCase):
           end: document.getElementById("end").value,
           hash: location.hash,
           violations: window.__violations,
-        }))()""")
+        }))()""",
+        )
         self.assertEqual(data["time"], "2 s")
         self.assertEqual(data["checked"], 1)
         self.assertIn("Recorded altitude (reference unspecified)", data["checkedKey"][0])
@@ -259,22 +286,31 @@ class ViewerE2ETest(unittest.TestCase):
         self.assertEqual(data["violations"], [])
 
     def test_checksum_banners(self):
-        verified = self.run_page(self.verified, """(() => JSON.stringify({
+        verified = self.run_page(
+            self.verified,
+            """(() => JSON.stringify({
           className: document.getElementById("integrity-banner").className,
           text: document.getElementById("integrity-banner").textContent,
           checks: document.querySelectorAll("#quality-list li").length,
-        }))()""")
+        }))()""",
+        )
         self.assertEqual(verified["className"], "banner ok")
         self.assertIn("Integrity verified", verified["text"])
-        mismatch = self.run_page(self.mismatch, """(() => JSON.stringify({
+        mismatch = self.run_page(
+            self.mismatch,
+            """(() => JSON.stringify({
           className: document.getElementById("integrity-banner").className,
           text: document.getElementById("integrity-banner").textContent,
-        }))()""")
+        }))()""",
+        )
         self.assertEqual(mismatch["className"], "banner warn")
         self.assertIn("Integrity mismatch", mismatch["text"])
 
     def test_reduced_page_uses_levels_and_raw_summaries(self):
-        page = self.run_page(self.reduced, TRACED + """(async () => {
+        page = self.run_page(
+            self.reduced,
+            TRACED
+            + """(async () => {
           const chart = document.querySelector("#chart-list canvas");
           const traced = tracedPixels(chart);
           // Data tables fill when their details element opens (the toggle event is asynchronous).
@@ -289,7 +325,8 @@ class ViewerE2ETest(unittest.TestCase):
             charts: document.querySelectorAll("#chart-list canvas").length,
             violations: window.__violations,
           });
-        })()""")
+        })()""",
+        )
         self.assertGreater(page["traced"], 0)
         self.assertGreaterEqual(page["charts"], 2)
         self.assertIn("summary from recorded samples", page["summary"])
@@ -300,7 +337,9 @@ class ViewerE2ETest(unittest.TestCase):
         self.assertEqual(page["violations"], [])
 
     def test_compare_overlays_run_b_on_the_charts(self):
-        page = self.run_page(self.compare, """(() => {
+        page = self.run_page(
+            self.compare,
+            """(() => {
           const canvas = document.querySelector("#chart-list canvas");
           const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
           let pixels = 0;
@@ -313,7 +352,8 @@ class ViewerE2ETest(unittest.TestCase):
             meta: document.querySelector("#chart-list .plot-meta").textContent,
             violations: window.__violations,
           });
-        })()""")
+        })()""",
+        )
         self.assertFalse(page["hidden"])
         self.assertGreaterEqual(page["rows"], 2)
         self.assertGreater(page["drawn"], 0)
@@ -323,13 +363,16 @@ class ViewerE2ETest(unittest.TestCase):
         self.assertEqual(page["violations"], [])
 
     def test_stripped_page_has_no_map(self):
-        page = self.run_page(self.stripped, """(() => JSON.stringify({
+        page = self.run_page(
+            self.stripped,
+            """(() => JSON.stringify({
           noTrackHidden: document.getElementById("no-track").hidden,
           mapHidden: document.getElementById("map-view").hidden,
           banner: document.getElementById("integrity-banner").textContent,
           html: document.documentElement.outerHTML.includes("Latitude stripped"),
           violations: window.__violations,
-        }))()""")
+        }))()""",
+        )
         self.assertFalse(page["noTrackHidden"])
         self.assertTrue(page["mapHidden"])
         self.assertIn("Unverified bundle", page["banner"])

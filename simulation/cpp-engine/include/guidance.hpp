@@ -4,11 +4,10 @@
  * EXPERIMENTAL. NOT FLIGHT SOFTWARE. This computes commands against a
  * simulated plant only (one vertical axis plus an attitude state).
  *
- * Every protective rule is a policy flag, not a hard-coded gate. The
- * default policy mirrors a crewed pad flow (physical ARM switch, nominal
- * health, geofence and over-g aborts). `InterlockPolicy::unlatched()`
- * disables all four for headless/full-envelope experimentation, leaving
- * only the physical abort input.
+ * Interlocks have one profile: `full` (physical ARM switch, nominal
+ * health, geofence and over-g aborts). There is no unlatch path: the
+ * scenario loader refuses a file that tries to turn a rule off, and
+ * Simulation always builds the full policy.
  *
  * The commanded values are *requests*. firmware-core/c-hal/actuators.h
  * is where they are range- and slew-limited and where a disarmed state
@@ -61,9 +60,9 @@ struct ActuatorCommand {
     double g_load = 0.0;
 };
 
-/* Which protective rules are active. Every field is caller-controlled:
- * there is no hidden permission check. The physical abort button and the
- * actuator HAL's disarmed refusal are separate, lower layers. */
+/* The protective rules. One profile exists (`full`); every field is true.
+ * The fields stay for the control loop's readability, but no CLI flag,
+ * scenario field, panel setting or config file can set one to false. */
 struct InterlockPolicy {
     bool arm_switch_required = true;    // require the ARM button/line
     bool require_nominal_health = true; // arm only in HAL_STATE_NOMINAL
@@ -71,20 +70,7 @@ struct InterlockPolicy {
     bool geofence_enabled = true;       // breach latches abort
     bool over_g_enabled = true;         // exceeding max_g latches abort
 
-    /* Full-envelope profile: arms on the first control period and keeps
-     * flying through health/geofence/over-g excursions. The abort button
-     * still works, and the vehicle is still simulated. */
-    static InterlockPolicy unlatched() {
-        InterlockPolicy p;
-        p.arm_switch_required = false;
-        p.require_nominal_health = false;
-        p.abort_on_unsafe_health = false;
-        p.geofence_enabled = false;
-        p.over_g_enabled = false;
-        return p;
-    }
-
-    /* All protective rules on (the default). */
+    /* All protective rules on (the only profile). */
     static InterlockPolicy full() { return InterlockPolicy{}; }
 };
 
